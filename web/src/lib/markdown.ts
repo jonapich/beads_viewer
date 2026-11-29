@@ -19,6 +19,8 @@
 // loaded (the CSP stays as it is, and a tracking pixel in bead text must not fire): an http(s)
 // image is an "img" node with remote=true, which the components draw as a link.
 
+import type { GlossaryEntry } from "./glossary";
+
 export type Inline =
   | { t: "text"; v: string }
   | { t: "code"; v: string }
@@ -36,7 +38,12 @@ export type Inline =
    * text. code: it came from a code span and keeps the code look.
    */
   | { t: "file"; path: string; v: string; explicit: boolean; code: boolean }
-  | { t: "br" };
+  | { t: "br" }
+  /**
+   * A glossary term found in a text or strong run (lib/glossary.ts markInlines). parseInline never
+   * produces it. v is the matched text as written; strong: it came from a **strong** run.
+   */
+  | { t: "term"; v: string; entry: GlossaryEntry; strong: boolean };
 
 export type Block =
   | { t: "p"; c: Inline[] }
