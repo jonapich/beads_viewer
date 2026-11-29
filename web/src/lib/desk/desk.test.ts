@@ -18,6 +18,7 @@ import {
   isListTab,
   isLongText,
   isQuestionTab,
+  isWebUrl,
   judgeLink,
   listPartText,
   metricsCells,
@@ -33,12 +34,15 @@ import {
   removeRow,
   selectionFor,
   signoffGroups,
+  splitWaiting,
   OUTCOME_LABEL,
   LINGER_MS,
   stageCounts,
   summaryParts,
   timeLeft,
   unhandledCount,
+  waitChip,
+  waitNotice,
   type DeskGroup,
   type DeskRow,
   type ListTab,
@@ -347,12 +351,197 @@ describe("selection and auto-advance", () => {
   });
 });
 
+describe("ready versus waiting", () => {
+  const w = (id: string, extra: Partial<DeskRow> = {}) => row(id, { waiting: true, ...extra });
+  // e1: ready a, waiting x, ready b; no epic: waiting y, ready c.
+  const gs: DeskGroup[] = [
+    { epic: "e1", title: "Epic one", rows: [row("a"), w("x"), row("b")] },
+    { epic: "", rows: [w("y"), row("c")] },
+  ];
+
+  it("splits each epic group into its ready and its waiting rows, keeping the order", () => {
+    const { ready, waiting } = splitWaiting(gs);
+    expect(ids(ready)).toEqual(["e1:a,b", ":c"]);
+    expect(ids(waiting)).toEqual(["e1:x", ":y"]);
+    expect(ready[0]?.title).toBe("Epic one");
+    expect(waiting[0]?.title).toBe("Epic one");
+  });
+
+  it("leaves a group out of the side where it has no rows", () => {
+    expect(ids(splitWaiting([group("e1", "a"), { epic: "e2", rows: [w("x")] }]).ready)).toEqual(["e1:a"]);
+    expect(ids(splitWaiting([group("e1", "a"), { epic: "e2", rows: [w("x")] }]).waiting)).toEqual(["e2:x"]);
+    expect(splitWaiting([])).toEqual({ ready: [], waiting: [] });
+    expect(splitWaiting([group("e1", "a")]).waiting).toEqual([]);
+  });
+
+  it("moves a row from the waiting side to the ready side when its wait clears", () => {
+    const before = [{ epic: "e1", rows: [row("a"), w("x")] }];
+    expect(ids(splitWaiting(before).waiting)).toEqual(["e1:x"]);
+    // The next snapshot, reconciled with what is on show: x keeps its place, but is ready now.
+    const after = reconcile(before, [{ epic: "e1", rows: [row("x"), row("a")] }], new Set());
+    expect(ids(after)).toEqual(["e1:a,x"]);
+    expect(splitWaiting(after).waiting).toEqual([]);
+    expect(ids(splitWaiting(after).ready)).toEqual(["e1:a,x"]);
+  });
+
+  it("starts on the first ready row and never on a waiting one", () => {
+    expect(firstUnhandled(gs, done())).toBe("a");
+    expect(firstUnhandled(gs, done("a"))).toBe("b");
+    expect(firstUnhandled(gs, done("a", "b", "c"))).toBeNull(); // only waiting rows are left
+    expect(selectionFor(gs, done(), null)).toEqual({ id: "a", vanished: false });
+    expect(selectionFor(gs, done("a", "b", "c"), null)).toEqual({ id: "a", vanished: false }); // all handled: the first ready row
+    expect(selectionFor([{ epic: "", rows: [w("x")] }], done(), null)).toEqual({ id: null, vanished: false });
+  });
+
+  it("keeps a selection that names a waiting row", () => {
+    expect(selectionFor(gs, done(), "x")).toEqual({ id: "x", vanished: false });
+  });
+
+  it("Skip and the move after an answer pass over the waiting rows", () => {
+    expect(nextUnhandled(gs, "a", done())).toBe("b"); // x is skipped
+    expect(nextUnhandled(gs, "b", done())).toBe("c"); // y is skipped
+    expect(nextUnhandled(gs, "c", done())).toBe("b"); // the nearest ready one above, not y
+    expect(nextUnhandled(gs, "c", done("a", "b"))).toBeNull(); // only waiting rows are left: nothing to move to
+  });
+
+  it("walks the waiting rows when the current row is waiting", () => {
+    expect(nextUnhandled(gs, "x", done())).toBe("y");
+    expect(nextUnhandled(gs, "y", done())).toBe("x"); // the last waiting row: the nearest one above
+    expect(nextUnhandled(gs, "x", done("y"))).toBeNull(); // the only other waiting row is handled
+    expect(nextUnhandled([{ epic: "", rows: [w("x")] }], "x", done())).toBeNull(); // the only waiting row
+  });
+
+  it("a row that is not listed any more walks the ready rows", () => {
+    expect(nextUnhandled(gs, "gone", done())).toBe("a");
+  });
+
+  it("names the kind a waiting row waits for", () => {
+    expect(waitChip({ waitKind: "capture" })).toBe("capture");
+    expect(waitChip({ waitKind: "build", waitingOn: "a mock of it" })).toBe("build"); // the recorded kind wins
+    expect(waitChip({ answered: true, waitKind: "mock" })).toBe("answered");
+    // No recorded wait: guessed from the note, else "waiting".
+    expect(waitChip({ waitingOn: "an HTML mock of both layouts" })).toBe("mock");
+    expect(waitChip({ waitingOn: "a poet direction, then an HTML Mock" })).toBe("mock");
+    expect(waitChip({ waitingOn: "a new artifact" })).toBe("artifact");
+    expect(waitChip({ waitingOn: "something" })).toBe("waiting");
+    expect(waitChip({})).toBe("waiting");
+  });
+
+  it("carries the wait kind, time and answer of an inbox item onto its row", () => {
+    const resp: InboxResponse = {
+      total: 3,
+      ready_to_judge: 0,
+      waiting: 3,
+      groups: [
+        {
+          epic: "",
+          ready_to_judge: 0,
+          items: [
+            {
+              id: "d1",
+              title: "D1",
+              label: "needs-design",
+              category: "design",
+              awaiting_labels: ["needs-design"],
+              priority: 2,
+              status: "open",
+              ready_to_judge: false,
+              waiting: true,
+              waiting_on: "a clearer mock",
+              wait: { on: "mock", note: "a clearer mock", at: "2026-03-01T10:00:00Z", by: "poet" },
+              updated_at: "2026-03-01T10:00:00Z",
+            },
+            {
+              id: "d2",
+              title: "D2",
+              label: "needs-design",
+              category: "design",
+              awaiting_labels: ["needs-design"],
+              priority: 2,
+              status: "open",
+              ready_to_judge: false,
+              waiting: true,
+              waiting_on: "the agent to act on your answer",
+              answer: { text: "compact", at: "2026-03-02T10:00:00Z" },
+              updated_at: "2026-03-02T10:00:00Z",
+            },
+            {
+              id: "d3",
+              title: "D3",
+              label: "needs-design",
+              category: "design",
+              awaiting_labels: ["needs-design"],
+              priority: 2,
+              status: "open",
+              ready_to_judge: false,
+              waiting: true,
+              waiting_on: "an HTML mock",
+              updated_at: "2026-03-03T10:00:00Z",
+            },
+          ],
+        },
+      ],
+    };
+    const [d1, d2, d3] = flatRows(questionGroups(resp, "design"));
+    expect(d1).toMatchObject({ waiting: true, waitingOn: "a clearer mock", waitKind: "mock", waitAt: "2026-03-01T10:00:00Z" });
+    expect(d1).not.toHaveProperty("answered");
+    expect(d2).toMatchObject({ waiting: true, answered: true });
+    expect(d2).not.toHaveProperty("waitKind");
+    expect(d3).not.toHaveProperty("waitKind");
+    expect(d3).not.toHaveProperty("waitAt");
+  });
+
+  const now = Date.parse("2026-03-01T13:00:00Z");
+  it("words the waiting notice of a pane, leaving out what is missing", () => {
+    const wait = { on: "mock", note: "an HTML mock of both layouts", by: "poet", at: "2026-03-01T10:00:00Z" };
+    expect(waitNotice({ waiting_on: "an HTML mock of both layouts", wait }, now)).toBe(
+      "Waiting on a mock: an HTML mock of both layouts. Set by poet 3 h ago. You can still answer.",
+    );
+    expect(waitNotice({ wait: { on: "capture", at: "2026-03-01T10:00:00Z" } }, now)).toBe("Waiting on a capture. Set 3 h ago. You can still answer.");
+    expect(waitNotice({ wait: { on: "artifact", by: "agent" } }, now)).toBe("Waiting on an artifact. Set by agent. You can still answer.");
+    expect(waitNotice({ wait: { on: "build" } }, now)).toBe("Waiting on a build. You can still answer.");
+    expect(waitNotice({ wait: { on: "build", note: "the 0.3 build." } }, now)).toBe("Waiting on a build: the 0.3 build. You can still answer.");
+    // No recorded wait (an older bead): the server's guess.
+    expect(waitNotice({ waiting_on: "an HTML mock" }, now)).toBe("Waiting on: an HTML mock. You can still answer.");
+  });
+
+  it("words the notice of an answered question", () => {
+    expect(waitNotice({ waiting_on: "the agent to act on your answer", answer: { text: "compact", at: "2026-03-01T12:00:00Z" } }, now)).toBe(
+      "You answered 1 h ago and the agent has not acted on it yet. You can still answer.",
+    );
+  });
+});
+
 describe("pane helpers", () => {
-  it("picks the first mock or artifact link to judge", () => {
+  it("picks the link to judge: mock, then capture, then artifact, then build", () => {
     const l = (kind: string, url: string) => ({ kind, url, source: "typed" });
-    expect(judgeLink([l("doc", "u1"), l("artifact", "u2"), l("mock", "u3")])?.url).toBe("u2");
+    // The preference is by kind, not by position in the list.
+    expect(judgeLink([l("doc", "u1"), l("artifact", "u2"), l("mock", "u3")])?.url).toBe("u3");
+    expect(judgeLink([l("build", "u1"), l("artifact", "u2"), l("capture", "u3")])?.url).toBe("u3");
+    expect(judgeLink([l("build", "u1"), l("artifact", "u2")])?.url).toBe("u2");
+    expect(judgeLink([l("doc", "u1"), l("build", "u2")])?.url).toBe("u2");
+    expect(judgeLink([l("mock", "u1"), l("mock", "u2")])?.url).toBe("u1");
     expect(judgeLink([l("commit", "u1")])).toBeUndefined();
     expect(judgeLink([])).toBeUndefined();
+  });
+
+  it("puts the build first on the Playtest tab only", () => {
+    const l = (kind: string, url: string) => ({ kind, url, source: "typed" });
+    const links = [l("mock", "m"), l("build", "b"), l("capture", "c")];
+    expect(judgeLink(links, "playtest")?.url).toBe("b");
+    expect(judgeLink(links, "design")?.url).toBe("m");
+    expect(judgeLink(links, "decision")?.url).toBe("m");
+    expect(judgeLink(links)?.url).toBe("m");
+    // No build: the usual order.
+    expect(judgeLink([l("capture", "c"), l("mock", "m")], "playtest")?.url).toBe("m");
+  });
+
+  it("tells a build a browser can open from a path or a commit", () => {
+    expect(isWebUrl("https://example.com/build/7")).toBe(true);
+    expect(isWebUrl("http://localhost:8080/")).toBe(true);
+    expect(isWebUrl("C:\\builds\\game.exe")).toBe(false);
+    expect(isWebUrl("builds/game.zip")).toBe(false);
+    expect(isWebUrl("abc1234")).toBe(false);
   });
 
   it("summarises an answer", () => {

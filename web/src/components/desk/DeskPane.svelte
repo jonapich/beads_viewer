@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { IssueDetail } from "../../lib/api/types";
-  import { KIND_LABEL, isLongText, isQuestionTab, judgeLink, type DeskTab, type Outcome, type RowKind } from "../../lib/desk/desk";
+  import { KIND_LABEL, isLongText, isQuestionTab, isWebUrl, judgeLink, waitNotice, type DeskTab, type Outcome, type RowKind } from "../../lib/desk/desk";
   import type { IssueActions } from "../../lib/issues/actions.svelte";
   import { actionTarget, linkHost } from "../../lib/issues/detail";
   import { awaitsSignoff, canAnswer } from "../../lib/issues/model";
   import CopyId from "../CopyId.svelte";
+  import CopyValue from "../CopyValue.svelte";
   import IdLink from "../IdLink.svelte";
   import ApprovalCard from "../detail/ApprovalCard.svelte";
   import CommentItem from "../detail/CommentItem.svelte";
@@ -57,10 +58,9 @@
   const awaits = $derived(isQuestionTab(tab) ? "awaits you" : tab === "approval" ? "awaits approval" : "awaits sign-off");
   // The bead has left the list's state without the user's write here: answered or signed off elsewhere.
   const gone = $derived(vanished || outcome?.kind === "elsewhere" || (detail !== null && !outcome && card === null));
-  const judge = $derived(detail ? judgeLink(detail.links) : undefined);
-  const designWaiting = $derived(
-    !!detail?.decision && detail.decision.label === "needs-design" && !detail.decision.ready_to_judge,
-  );
+  // What a ready question is judged against (a waiting one shows its notice instead).
+  const judge = $derived(detail ? judgeLink(detail.links, tab) : undefined);
+  const waiting = $derived(detail?.decision?.waiting === true);
   // The chip names the row's kind (a row keeps it once answered, when the labels no longer say);
   // on a question tab the tab is the fallback.
   const kind = $derived<RowKind>(tab === "signoff" || tab === "approval" ? tab : (rowKind ?? (isQuestionTab(tab) ? tab : "decision")));
@@ -123,15 +123,24 @@
     {/if}
 
     {#if card === "decision" && detail.decision}
-      {#if judge}
-        <p class="mock"><a class="btn" href={judge.url} target="_blank" rel="noopener noreferrer">Open {judge.kind} ↗</a>{#if judge.note}<span class="mnote">{judge.note}</span>{/if}</p>
-      {/if}
-      {#if designWaiting && !judge}
+      {#if waiting}
         <!-- Informational only: the user can always answer, here and on the issue page. -->
-        <Notice
-          tone="info"
-          text="No mock or artifact is attached to this design question yet{detail.decision.waiting_on ? ` (waiting on: ${detail.decision.waiting_on})` : ""}, so there is nothing to look at. You can still answer."
-        />
+        <Notice tone="info" text={waitNotice(detail.decision, now)} />
+        {#if detail.decision.answer}
+          <blockquote class="quote" data-answer>{detail.decision.answer.text}</blockquote>
+        {/if}
+      {:else if judge}
+        {#if judge.kind === "build" && !isWebUrl(judge.url)}
+          <!-- A build that is a path or a commit cannot be opened from here: show it to copy. -->
+          <p class="mock" data-build>
+            <span class="blabel">Build</span>
+            <code class="bval">{judge.url}</code>
+            <CopyValue text={judge.url} label="Copy build" done="Copied the build" />
+            {#if judge.note}<span class="mnote">{judge.note}</span>{/if}
+          </p>
+        {:else}
+          <p class="mock"><a class="btn" href={judge.url} target="_blank" rel="noopener noreferrer">Open {judge.kind} ↗</a>{#if judge.note}<span class="mnote">{judge.note}</span>{/if}</p>
+        {/if}
       {/if}
       <DecisionCard
         id={detail.id}
@@ -290,6 +299,26 @@
   .mnote {
     font-size: var(--text-sm);
     color: var(--text-muted);
+  }
+  .blabel {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
+  .bval {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+  /* The user's own answer, quoted under the waiting notice. */
+  .quote {
+    margin: 0 0 var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-left: 3px solid var(--border-strong);
+    background: var(--bg-subtle);
+    font-size: var(--text-sm);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .btn {
     display: inline-flex;

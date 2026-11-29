@@ -124,7 +124,8 @@ test.describe("files in bead text", () => {
     await row(page, ids.captured).locator(".t-btn").click();
     const drawer = page.getByRole("complementary", { name: "Issue details" });
     await expect(drawer.locator("a.thumb.compact")).toHaveCount(2);
-    await expect(drawer.getByRole("link", { name: `${CAPTURE_DIR}/doc.pdf` })).toBeVisible();
+    // The PDF is named twice in the drawer (the sign-off section's where-to-see and the sign-off comment below): assert the section's own link.
+    await expect(drawer.locator('[data-sec="signoff"]').getByRole("link", { name: `${CAPTURE_DIR}/doc.pdf` })).toBeVisible();
   });
 
   test("the file endpoint serves files inside the project only, with the sandbox policy", async ({ page, rw }) => {

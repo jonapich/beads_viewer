@@ -240,6 +240,26 @@
     if (id !== sel.id) setParams({ id });
   }
 
+  // ---- collapsible sections under a list ("Waiting · n"): collapsed until opened, then open for the visit, per tab.
+  let sectionOpen = $state<Record<string, boolean>>({});
+  const sectionKey = (t: ListTab, name: string): string => `${t}:${name}`;
+  function toggleSection(t: ListTab, name: string): void {
+    const key = sectionKey(t, name);
+    sectionOpen = { ...sectionOpen, [key]: !sectionOpen[key] };
+  }
+  // A waiting row that becomes the selection (a link with ?id=, or Skip from another waiting row) is
+  // never left behind a collapsed header: its section opens. The user can still close it after.
+  $effect(() => {
+    const id = sel.id;
+    const t = listTab;
+    if (!id) return;
+    untrack(() => {
+      if (groups && flatRows(groups).find((r) => r.id === id)?.waiting && !sectionOpen[sectionKey(t, "waiting")]) {
+        sectionOpen = { ...sectionOpen, [sectionKey(t, "waiting")]: true };
+      }
+    });
+  });
+
   // ---- the pane
   // sel is a new object on every feed refresh: the effects below depend on its id (a primitive,
   // compared by value) so a refresh with the same row selected does not re-run them.
@@ -387,7 +407,11 @@
   const tabCount = (t: DeskTab): number | null => (isListTab(t) ? counts[t] : t === "pipeline" ? (pipeline.data?.total ?? null) : null);
 
   const rows = $derived(groups ? flatRows(groups) : []);
-  const allHandled = $derived(rows.length > 0 && rows.every((r) => outcomes.has(r.id)));
+  // Waiting rows are not work for the user: "All caught up" counts the ready rows only.
+  const allHandled = $derived.by(() => {
+    const ready = rows.filter((r) => !r.waiting);
+    return ready.length > 0 && ready.every((r) => outcomes.has(r.id));
+  });
   const listError = $derived(listTab === "approval" ? approval.error : listTab === "signoff" ? signoff.error : inbox.error);
   // The empty state links to the first other list tab that has something to do.
   const other = $derived<ListTab | null>(LIST_TABS.find((t) => t !== listTab && counts[t] > 0) ?? null);
@@ -505,7 +529,20 @@
       {/if}
       <div class="body">
         <div class="card" data-desk-list>
-          <DeskList tab={listTab} {groups} selectedId={sel.id} {outcomes} {saving} failed={unsaved} {now} readOnly={!writes} onselect={select} {onapproveall} />
+          <DeskList
+            tab={listTab}
+            {groups}
+            selectedId={sel.id}
+            {outcomes}
+            {saving}
+            failed={unsaved}
+            {now}
+            readOnly={!writes}
+            waitingOpen={!!sectionOpen[sectionKey(listTab, "waiting")]}
+            ontogglewaiting={() => toggleSection(listTab, "waiting")}
+            onselect={select}
+            {onapproveall}
+          />
         </div>
         <div class="card" data-desk-pane>
           {#if sel.id}

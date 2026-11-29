@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { KIND_LABEL, LIST_LABEL, OUTCOME_LABEL, readyCount, unhandledCount, type DeskGroup, type ListTab, type Outcomes } from "../../lib/desk/desk";
+  import { KIND_LABEL, LIST_LABEL, OUTCOME_LABEL, readyCount, splitWaiting, unhandledCount, waitChip, type DeskGroup, type ListTab, type Outcomes } from "../../lib/desk/desk";
   import { relTime } from "../../lib/issues/detail";
   import { READ_ONLY_TITLE } from "../../lib/issues/writes";
+  import DeskSection from "./DeskSection.svelte";
   import PriorityPill from "../issues/PriorityPill.svelte";
   import StatusGlyph from "../issues/StatusGlyph.svelte";
   import TypeIcon from "../issues/TypeIcon.svelte";
@@ -18,12 +19,23 @@
     now: number;
     /** The tracker takes no writes: "Approve all" is disabled. */
     readOnly?: boolean;
+    /** The "Waiting · n" section is open (collapsed by default; the view keeps it per tab). */
+    waitingOpen?: boolean;
+    ontogglewaiting?: () => void;
     onselect: (id: string) => void;
     /** Approval tab: approve these rows (the unhandled rows of one group) in one request. */
     onapproveall?: (ids: string[]) => void;
   }
 
-  let { tab, groups, selectedId, outcomes, saving, failed, now, readOnly = false, onselect, onapproveall }: Props = $props();
+  let { tab, groups, selectedId, outcomes, saving, failed, now, readOnly = false, waitingOpen = false, ontogglewaiting = () => {}, onselect, onapproveall }: Props = $props();
+
+  // The ready rows first; the waiting ones (not work for the user yet) under a collapsed header.
+  const split = $derived(splitWaiting(groups));
+  const hasWaiting = $derived(split.waiting.length > 0);
+  /** Rows waiting that the user has not handled this visit. */
+  const waitingLeft = $derived(unhandledCount(split.waiting, outcomes));
+  /** Design and Playtest: every row above the Waiting header is ready, so a "ready to judge" tag says nothing there. */
+  const judgeTab = $derived(tab === "design" || tab === "playtest");
 
   /** The epic whose "Approve all" is waiting for its inline confirm. */
   let confirming = $state<string | null>(null);
@@ -34,15 +46,16 @@
   }
 </script>
 
-<div class="list" role="group" aria-label={LIST_LABEL[tab]}>
-  {#each groups as g (g.epic)}
+<!-- The epic groups of one side of the list (the ready rows, or the ones under the Waiting header). -->
+{#snippet block(gs: readonly DeskGroup[])}
+  {#each gs as g (g.epic)}
     {@const ready = readyCount(g.rows, outcomes)}
     {@const left = tab === "approval" ? unhandledCount([g], outcomes) : 0}
     <div class="gh">
       <span class="eid">{g.epic || "(no epic)"}</span>
       {#if g.title}<span class="et">{g.title}</span>{/if}
       <span class="gc">{g.rows.length}</span>
-      {#if ready > 0}<span class="tag ok">{ready} ready to judge</span>{/if}
+      {#if ready > 0 && (!judgeTab || hasWaiting)}<span class="tag ok">{ready} ready to judge</span>{/if}
       {#if left > 0}
         {#if confirming === g.epic}
           <span class="cf" role="group" aria-label="Confirm approving {left} {left === 1 ? 'bead' : 'beads'}">
@@ -64,6 +77,7 @@
         class="row"
         class:sel={r.id === selectedId}
         class:handled={out !== undefined}
+        class:waiting={r.waiting}
         class:saving={isSaving}
         aria-busy={isSaving ? "true" : undefined}
         data-row={r.id}
@@ -81,6 +95,8 @@
             </span>
           {:else if out}
             <span class="mark" data-outcome={out.kind} aria-hidden="true">✓</span>
+          {:else if r.waiting}
+            <span class="wk" data-wait={waitChip(r)}>{waitChip(r)}</span>
           {:else}
             <span class="kt" data-kind={r.kind}>{KIND_LABEL[r.kind]}</span>
           {/if}
@@ -92,7 +108,8 @@
             <span class="tag err" title={err}>Not saved</span>
           {:else if r.kind === "signoff"}
             {#if r.noNote}<span class="tag warn">No sign-off note</span>{/if}
-          {:else if r.ready}
+          {:else if r.ready && !judgeTab}
+            <!-- On the Design and Playtest tabs every row above the Waiting header is ready: no tag. -->
             <span class="tag ok">Ready to judge</span>
           {/if}
           {#if r.links > 0}<span class="lk" title="{r.links} {r.links === 1 ? 'link' : 'links'}">⧉{r.links}</span>{/if}
@@ -104,11 +121,20 @@
         {:else if out?.note}
           <span class="l2">Answered: {out.note}</span>
         {:else if !out && r.waiting && r.waitingOn}
-          <span class="l2">Waiting on: {r.waitingOn}</span>
+          <span class="l2">Waiting on: {r.waitingOn}{r.waitAt ? ` · ${relTime(r.waitAt, now)}` : ""}</span>
         {/if}
       </button>
     {/each}
   {/each}
+{/snippet}
+
+<div class="list" role="group" aria-label={LIST_LABEL[tab]}>
+  {@render block(split.ready)}
+  {#if hasWaiting}
+    <DeskSection name="waiting" label="Waiting" count={waitingLeft} open={waitingOpen} ontoggle={ontogglewaiting}>
+      {@render block(split.waiting)}
+    </DeskSection>
+  {/if}
 </div>
 
 <style>
@@ -213,6 +239,24 @@
   .kt[data-kind="spec"] {
     background: color-mix(in srgb, var(--type-epic) 14%, transparent);
     color: var(--type-epic);
+  }
+  /* The wait-kind chip of a waiting row, in the style of the close-candidate chip. */
+  .wk {
+    flex: none;
+    min-width: 56px;
+    padding: 0 6px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: var(--text-xs);
+    line-height: 14px;
+    text-align: center;
+    color: var(--text-faint);
+    white-space: nowrap;
+  }
+  .row.waiting .ti,
+  .row.waiting .id {
+    color: var(--text-muted);
   }
   .mark {
     flex: none;

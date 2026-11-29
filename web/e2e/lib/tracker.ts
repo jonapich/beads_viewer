@@ -37,6 +37,15 @@ export interface Manifest {
   /** "Desk playtest question" and "Desk playtest two": needs-playtest; the Playtest tab's two rows (A is the answer target, both the Skip targets). */
   deskPlaytest: string;
   deskPlaytestB: string;
+  /**
+   * The ready and waiting questions of the Design and Playtest tabs (beads-hbq.6). deskDesignReady has a mock link
+   * (the "Open mock" target, never written); deskDesignWait waits on a mock (--wait-on, with a note; never written).
+   * deskPlaytestWait waits on a build and is the one the clear-the-wait test writes (a bd link add of kind build).
+   * deskPlaytest carries a build link that is a path (shown to copy), deskPlaytestB one that is a URL (opened).
+   */
+  deskDesignReady: string;
+  deskDesignWait: string;
+  deskPlaytestWait: string;
   /** "Desk sign-off target": closed and awaiting sign-off; the desk approve target. */
   deskSignoff: string;
   /** "Claimed target": claimed, stage code; the only row of the desk Pipeline tab. */
@@ -79,6 +88,9 @@ export const TITLES: Record<keyof Manifest, string> = {
   deskSpec: "Desk spec question",
   deskPlaytest: "Desk playtest question",
   deskPlaytestB: "Desk playtest two",
+  deskDesignReady: "Desk design with a mock",
+  deskDesignWait: "Desk design waiting on a mock",
+  deskPlaytestWait: "Desk playtest waiting on a build",
   deskSignoff: "Desk sign-off target",
   claimed: "Claimed target",
   sliced: "Sliced target",
@@ -261,6 +273,9 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   const deskSpec = create(TITLES.deskSpec, "--type", "task", "--label", "needs-spec", "--description", DESK_DESCRIPTION("Which trinkets exist?"));
   const deskPlaytest = create(TITLES.deskPlaytest, "--type", "task", "--label", "needs-playtest", "--description", DESK_DESCRIPTION("Does the new jump feel right?"));
   const deskPlaytestB = create(TITLES.deskPlaytestB, "--type", "task", "--label", "needs-playtest", "--description", DESK_DESCRIPTION("Is the second level too long?"));
+  const deskDesignReady = create(TITLES.deskDesignReady, "--type", "task", "--priority", "4", "--label", "needs-design", "--description", DESK_DESCRIPTION("Which receipt colour do we ship?"));
+  const deskDesignWait = create(TITLES.deskDesignWait, "--type", "task", "--priority", "4", "--label", "needs-design", "--description", DESK_DESCRIPTION("Which badge shape do we ship?"));
+  const deskPlaytestWait = create(TITLES.deskPlaytestWait, "--type", "task", "--priority", "4", "--label", "needs-playtest", "--description", DESK_DESCRIPTION("Is the boss fight fair?"));
   const deskSignoff = create(TITLES.deskSignoff, "--type", "task", "--label", "needs-signoff");
   const claimed = create(TITLES.claimed, "--type", "task");
   const sliced = create(TITLES.sliced, "--type", "task", "--metadata", SLICE_METADATA);
@@ -272,6 +287,13 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   writeFileSync(join(dir, CAPTURE_DIR, "doc.pdf"), PDF);
   writeFileSync(join(dir, CAPTURE_DIR, "clip.webm"), WEBM);
   const captured = create(TITLES.captured, "--type", "task", "--label", "needs-signoff", "--description", CAPTURED_DESCRIPTION);
+
+  // What a ready question is judged against, and what a waiting one waits for.
+  bd(bdExe, dir, "link", "add", deskDesignReady, "--kind", "mock", "--url", "https://example.invalid/mock/receipt-colour", "--note", "colour options");
+  bd(bdExe, dir, "update", deskDesignWait, "--wait-on", "mock", "--wait-note", "a dark-theme mock of the badges");
+  bd(bdExe, dir, "update", deskPlaytestWait, "--wait-on", "build", "--wait-note", "the 0.4 build with the boss fight");
+  bd(bdExe, dir, "link", "add", deskPlaytest, "--kind", "build", "--url", "builds/game-0.3.zip", "--note", "local build");
+  bd(bdExe, dir, "link", "add", deskPlaytestB, "--kind", "build", "--url", "https://example.invalid/builds/0.3", "--note", "hosted build");
 
   bd(bdExe, dir, "dep", "add", payform, cart);
   bd(bdExe, dir, "comments", "add", payform, "--kind", "brief", "Brief: the payment form must support saved cards.");
@@ -317,6 +339,9 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
     deskSpec,
     deskPlaytest,
     deskPlaytestB,
+    deskDesignReady,
+    deskDesignWait,
+    deskPlaytestWait,
     deskSignoff,
     claimed,
     sliced,

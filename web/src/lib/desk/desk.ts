@@ -3,6 +3,7 @@
 // write. Everything the view decides from the API data lives here so it is unit-tested.
 import type {
   ApprovalResponse,
+  DecisionInfo,
   DecisionOption,
   InboxResponse,
   Link,
@@ -11,6 +12,7 @@ import type {
   SignoffResponse,
   SliceMetrics,
 } from "../api/types";
+import { relTime } from "../issues/detail";
 
 /**
  * The desk's tabs, in order: the four question tabs, the two gates (approval of new work, sign-off
@@ -83,8 +85,14 @@ export interface DeskRow {
   ready: boolean;
   /** The agent owes the user something first, or the user answered and the agent has not acted yet. */
   waiting: boolean;
-  /** For a waiting question: what it waits for. */
+  /** For a waiting question: what it waits for (the note). */
   waitingOn?: string;
+  /** For a waiting question with a recorded wait: the link kind it waits for (wait.on: mock, capture, build, ...). */
+  waitKind?: string;
+  /** For a waiting question with a recorded wait: when the wait was set (an RFC 3339 instant). */
+  waitAt?: string;
+  /** The question waits because the user already answered it and the agent has not acted yet. */
+  answered?: boolean;
   /** Links on the bead (inbox rows). */
   links: number;
   /** When it was last updated (inbox), created (approval) or closed (sign-off); an RFC 3339 instant. */
@@ -125,6 +133,9 @@ export function questionGroups(resp: InboxResponse, category: QuestionTab): Desk
             ready: it.ready_to_judge && (category === "decision" || category === "design"),
             waiting: it.waiting,
             ...(it.waiting_on ? { waitingOn: it.waiting_on } : {}),
+            ...(it.wait?.on ? { waitKind: it.wait.on } : {}),
+            ...(it.wait?.at ? { waitAt: it.wait.at } : {}),
+            ...(it.answer ? { answered: true } : {}),
             links: it.links?.length ?? 0,
             at: it.updated_at,
             noNote: false,
@@ -309,17 +320,39 @@ export function readyCount(rows: readonly DeskRow[], outcomes: Outcomes): number
   return rows.filter((r) => r.ready && !outcomes.has(r.id)).length;
 }
 
-/** The first row not handled yet, or null. */
+/**
+ * The rows a list tab splits into: the ready ones, then the waiting ones (a question the agent still
+ * owes something for, or one the user answered). Both keep the epic grouping and the order of
+ * `groups`; a group with no row on one side is left out of that side.
+ */
+export function splitWaiting(groups: readonly DeskGroup[]): { ready: DeskGroup[]; waiting: DeskGroup[] } {
+  const side = (waiting: boolean): DeskGroup[] =>
+    groups.map((g) => ({ ...g, rows: g.rows.filter((r) => r.waiting === waiting) })).filter((g) => g.rows.length > 0);
+  return { ready: side(false), waiting: side(true) };
+}
+
+/**
+ * The rows a move walks: the ready ones, or the waiting ones when the move starts from a waiting
+ * row, so Skip and the move after an answer stay on their side of the Waiting header.
+ */
+function walkRows(groups: readonly DeskGroup[], current: string | null): DeskRow[] {
+  const rows = flatRows(groups);
+  const waiting = current !== null && rows.find((r) => r.id === current)?.waiting === true;
+  return rows.filter((r) => r.waiting === waiting);
+}
+
+/** The first ready row not handled yet, or null. */
 export function firstUnhandled(groups: readonly DeskGroup[], outcomes: Outcomes): string | null {
-  return flatRows(groups).find((r) => !outcomes.has(r.id))?.id ?? null;
+  return walkRows(groups, null).find((r) => !outcomes.has(r.id))?.id ?? null;
 }
 
 /**
  * Where the selection goes after `current` was handled: the next row below it that is not
- * handled, else the nearest one above it, else null (nothing is left to do).
+ * handled, else the nearest one above it, else null (nothing is left to do). It walks the ready
+ * rows, or the waiting rows when `current` is one.
  */
 export function nextUnhandled(groups: readonly DeskGroup[], current: string, outcomes: Outcomes): string | null {
-  const rows = flatRows(groups);
+  const rows = walkRows(groups, current);
   const at = rows.findIndex((r) => r.id === current);
   const after = rows.slice(at + 1).find((r) => !outcomes.has(r.id));
   if (after) return after.id;
@@ -340,17 +373,60 @@ export interface Selection {
 /**
  * The selected row for ?id=: the one named when listed; one that is not listed stays named and
  * is flagged as vanished (the pane says so and offers the next item); with none named, the
- * first row not handled, else the first row.
+ * first ready row not handled, else the first ready row (a tab with nothing but waiting rows
+ * selects none: they sit under a collapsed header).
  */
 export function selectionFor(groups: readonly DeskGroup[], outcomes: Outcomes, wanted: string | null): Selection {
   const rows = flatRows(groups);
   if (wanted) return { id: wanted, vanished: !rows.some((r) => r.id === wanted) };
-  return { id: firstUnhandled(groups, outcomes) ?? rows[0]?.id ?? null, vanished: false };
+  return { id: firstUnhandled(groups, outcomes) ?? walkRows(groups, null)[0]?.id ?? null, vanished: false };
 }
 
-/** The link a design bead is judged against: the first mock or artifact. */
-export function judgeLink(links: readonly Link[]): Link | undefined {
-  return links.find((l) => l.kind === "mock" || l.kind === "artifact");
+/** The link kinds a ready question is judged against, most wanted first. */
+const JUDGE_KINDS = ["mock", "capture", "artifact", "build"] as const;
+
+/**
+ * The link a ready question is judged against: a mock, else a capture, else an artifact, else a
+ * build. On the Playtest tab the build comes first (the user plays it).
+ */
+export function judgeLink(links: readonly Link[], tab?: DeskTab): Link | undefined {
+  const kinds = tab === "playtest" ? ["build", ...JUDGE_KINDS.filter((k) => k !== "build")] : JUDGE_KINDS;
+  for (const kind of kinds) {
+    const hit = links.find((l) => l.kind === kind);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/** A link target a browser can open (a build can also be a file path or a commit hash). */
+export function isWebUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
+/** The wait-kind chip of a waiting row: "answered" once the user spoke, else the awaited link kind (guessed from the note when none is recorded). */
+export function waitChip(row: Pick<DeskRow, "answered" | "waitKind" | "waitingOn">): string {
+  if (row.answered) return "answered";
+  if (row.waitKind) return row.waitKind;
+  return /\b(mock|capture|build|artifact)/i.exec(row.waitingOn ?? "")?.[1]?.toLowerCase() ?? "waiting";
+}
+
+const withArticle = (word: string): string => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+
+/**
+ * The info notice of a waiting question's pane: "Waiting on a mock: <note>. Set by <by> <age>. You
+ * can still answer." Parts that are missing are left out; an answered question says so instead.
+ */
+export function waitNotice(d: Pick<DecisionInfo, "waiting_on" | "wait" | "answer">, now: number): string {
+  if (d.answer) {
+    const when = relTime(d.answer.at, now);
+    return `You answered${when ? ` ${when}` : ""} and the agent has not acted on it yet. You can still answer.`;
+  }
+  const w = d.wait;
+  if (!w) return `Waiting on: ${d.waiting_on ?? "the agent"}. You can still answer.`;
+  const note = (w.note ?? "").trim().replace(/[.\s]+$/, "");
+  const age = w.at ? relTime(w.at, now) : "";
+  const set = [w.by, age].filter((p) => !!p).join(" ");
+  return `Waiting on ${withArticle(w.on)}${note ? `: ${note}` : ""}.${set ? ` Set${w.by ? " by" : ""} ${set}.` : ""} You can still answer.`;
 }
 
 /** "(b) keep the cart", "(b) keep the cart — note" or the free text: what an answer posted. */
