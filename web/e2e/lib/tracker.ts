@@ -46,6 +46,12 @@ export interface Manifest {
   deskDesignReady: string;
   deskDesignWait: string;
   deskPlaytestWait: string;
+  /**
+   * "Desk deferred question": a needs-playtest question the user already set aside (bd defer, for 30 days, with a
+   * reason; defer_reason metadata as bv records it). It sits in the Playtest tab's Deferred section, is in no count
+   * and is never written (the Defer flows use deskDesignReady and put it back).
+   */
+  deskDeferred: string;
   /** "Desk sign-off target": closed and awaiting sign-off; the desk approve target. */
   deskSignoff: string;
   /** "Claimed target": claimed, stage code; the only row of the desk Pipeline tab. */
@@ -91,6 +97,7 @@ export const TITLES: Record<keyof Manifest, string> = {
   deskDesignReady: "Desk design with a mock",
   deskDesignWait: "Desk design waiting on a mock",
   deskPlaytestWait: "Desk playtest waiting on a build",
+  deskDeferred: "Desk deferred question",
   deskSignoff: "Desk sign-off target",
   claimed: "Claimed target",
   sliced: "Sliced target",
@@ -276,6 +283,7 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   const deskDesignReady = create(TITLES.deskDesignReady, "--type", "task", "--priority", "4", "--label", "needs-design", "--description", DESK_DESCRIPTION("Which receipt colour do we ship?"));
   const deskDesignWait = create(TITLES.deskDesignWait, "--type", "task", "--priority", "4", "--label", "needs-design", "--description", DESK_DESCRIPTION("Which badge shape do we ship?"));
   const deskPlaytestWait = create(TITLES.deskPlaytestWait, "--type", "task", "--priority", "4", "--label", "needs-playtest", "--description", DESK_DESCRIPTION("Is the boss fight fair?"));
+  const deskDeferred = create(TITLES.deskDeferred, "--type", "task", "--priority", "4", "--label", "needs-playtest", "--description", DESK_DESCRIPTION("Is the new menu readable?"));
   const deskSignoff = create(TITLES.deskSignoff, "--type", "task", "--label", "needs-signoff");
   const claimed = create(TITLES.claimed, "--type", "task");
   const sliced = create(TITLES.sliced, "--type", "task", "--metadata", SLICE_METADATA);
@@ -294,6 +302,10 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   bd(bdExe, dir, "update", deskPlaytestWait, "--wait-on", "build", "--wait-note", "the 0.4 build with the boss fight");
   bd(bdExe, dir, "link", "add", deskPlaytest, "--kind", "build", "--url", "builds/game-0.3.zip", "--note", "local build");
   bd(bdExe, dir, "link", "add", deskPlaytestB, "--kind", "build", "--url", "https://example.invalid/builds/0.3", "--note", "hosted build");
+
+  // Set aside the way bv's Defer does it: bd defer with a date and a reason, plus the reason copy bv shows.
+  bd(bdExe, dir, "defer", deskDeferred, "--until", "+30d", "--reason", "after the demo");
+  bd(bdExe, dir, "update", deskDeferred, "--set-metadata", "defer_reason=after the demo");
 
   bd(bdExe, dir, "dep", "add", payform, cart);
   bd(bdExe, dir, "comments", "add", payform, "--kind", "brief", "Brief: the payment form must support saved cards.");
@@ -342,6 +354,7 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
     deskDesignReady,
     deskDesignWait,
     deskPlaytestWait,
+    deskDeferred,
     deskSignoff,
     claimed,
     sliced,

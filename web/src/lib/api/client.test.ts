@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, getHealth, getJSON, getJSONIfChanged, getInsights, getInsightsIfChanged, getIssue, getIssueIfChanged, getIssues, getIssuesIfChanged, getMeta, getMetaIfChanged, getSignoff, getTriage, getTriageIfChanged, patchIssue, postAnswer, postSignoff, putPriority, search, sendJSON, setCloseCandidate } from "./client";
+import { ApiError, getHealth, getJSON, getJSONIfChanged, getInsights, getInsightsIfChanged, getIssue, getIssueIfChanged, getIssues, getIssuesIfChanged, getMeta, getMetaIfChanged, getSignoff, getTriage, getTriageIfChanged, patchIssue, postAnswer, postDefer, postSignoff, postUndefer, putPriority, search, sendJSON, setCloseCandidate } from "./client";
 import { session } from "../session.svelte";
 
 const json = (body: unknown, init: ResponseInit = {}) =>
@@ -198,6 +198,29 @@ describe("api client writes", () => {
     expect(path).toBe("/api/v1/issues/x-1/answer");
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body as string)).toEqual({ option: "b", text: "because" });
+  });
+
+  it("postDefer POSTs the date and reason, and an empty body for the icebox", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(json(ok)));
+    await postDefer("x-1", { until: "+7d", reason: "after the demo" });
+    const [path, init] = sent();
+    expect(path).toBe("/api/v1/issues/x-1/defer");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ until: "+7d", reason: "after the demo" });
+    expect(header(init, "Content-Type")).toBe("application/json");
+    await postDefer("a b/c", {});
+    const [path2, init2] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(path2).toBe("/api/v1/issues/a%20b%2Fc/defer");
+    expect(init2.body).toBe("{}");
+  });
+
+  it("postUndefer POSTs with no body", async () => {
+    fetchMock.mockResolvedValue(json(ok));
+    await postUndefer("x-1");
+    const [path, init] = sent();
+    expect(path).toBe("/api/v1/issues/x-1/undefer");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBeUndefined();
   });
 
   it("putPriority PUTs {priority}, P0 included", async () => {

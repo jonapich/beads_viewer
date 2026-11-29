@@ -16,7 +16,9 @@
     postAnswer,
     postApproval,
     postApproveAll,
+    postDefer,
     postSignoff,
+    postUndefer,
     putPriority,
     setCloseCandidate,
   } from "../lib/api/client";
@@ -44,6 +46,7 @@
     questionGroups,
     reconcile,
     removeRow,
+    sectionOf,
     selectionFor,
     signoffGroups,
     summaryParts,
@@ -129,9 +132,22 @@
   /** The message of each failed write, from IssueActions, for the row and the pane. */
   const failMessages = new Map<string, string>();
 
-  function schedule(id: string, ms: number): void {
+  /** After `ms` the row leaves the list (unpin), or, with `release`, just stops being marked (releaseRow). */
+  function schedule(id: string, ms: number, release = false): void {
     clearTimeout(timers.get(id));
-    timers.set(id, setTimeout(() => unpin(id), Math.max(0, ms)));
+    timers.set(id, setTimeout(() => (release ? releaseRow(id) : unpin(id)), Math.max(0, ms)));
+  }
+
+  /**
+   * The linger of a deferred row is over. Unlike a handled row it does not leave the list: the server
+   * still lists it, now in the Deferred section, so it only loses its "Deferred" mark and its pin.
+   */
+  function releaseRow(id: string): void {
+    timers.delete(id);
+    pinned = new Set([...pinned].filter((p) => p !== id));
+    const next = new Map(outcomes);
+    next.delete(id);
+    outcomes = next;
   }
 
   /** The linger is over: the row leaves the list (and the selection moves on first). */
@@ -240,22 +256,26 @@
     if (id !== sel.id) setParams({ id });
   }
 
-  // ---- collapsible sections under a list ("Waiting · n"): collapsed until opened, then open for the visit, per tab.
+  // ---- collapsible sections under a list ("Waiting · n", "Deferred · n"): collapsed until opened, then open for the visit, per tab.
   let sectionOpen = $state<Record<string, boolean>>({});
   const sectionKey = (t: ListTab, name: string): string => `${t}:${name}`;
   function toggleSection(t: ListTab, name: string): void {
     const key = sectionKey(t, name);
     sectionOpen = { ...sectionOpen, [key]: !sectionOpen[key] };
   }
-  // A waiting row that becomes the selection (a link with ?id=, or Skip from another waiting row) is
-  // never left behind a collapsed header: its section opens. The user can still close it after.
+  // A waiting or deferred row that becomes the selection (a link with ?id=, or Skip from another row of its
+  // section) is never left behind a collapsed header: its section opens. The user can still close it after.
+  // It runs when the selected id (a primitive, not the sel object a refresh renews) or the tab changes, so a
+  // selected row that is deferred meanwhile does not open the section it just moved into.
   $effect(() => {
-    const id = sel.id;
+    const id = selId;
     const t = listTab;
     if (!id) return;
     untrack(() => {
-      if (groups && flatRows(groups).find((r) => r.id === id)?.waiting && !sectionOpen[sectionKey(t, "waiting")]) {
-        sectionOpen = { ...sectionOpen, [sectionKey(t, "waiting")]: true };
+      const row = groups ? flatRows(groups).find((r) => r.id === id) : undefined;
+      const section = row ? sectionOf(row) : "ready";
+      if (section !== "ready" && !sectionOpen[sectionKey(t, section)]) {
+        sectionOpen = { ...sectionOpen, [sectionKey(t, section)]: true };
       }
     });
   });
@@ -274,6 +294,7 @@
     () => {
       actions.closeDispute();
       actions.closeReject();
+      actions.closeDefer();
     },
   );
 
@@ -286,7 +307,7 @@
   const outcome = $derived<Outcome | undefined>(sel.id ? outcomes.get(sel.id) : undefined);
 
   const actions = new IssueActions({
-    client: { postSignoff, postAnswer, postApproval, postApproveAll, putPriority, setCloseCandidate },
+    client: { postSignoff, postAnswer, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
     toasts,
     writable: () => !readOnly,
     // The lists, the pane and the nav badge all follow the write before it counts as done.
@@ -346,8 +367,9 @@
   function settle(id: string, ok: boolean, markedAt: number): void {
     saving = new Set([...saving].filter((s) => s !== id));
     if (ok) {
-      // Two seconds from the click, but never before the server has confirmed it.
-      schedule(id, markedAt + LINGER_MS - Date.now());
+      // Two seconds from the click, but never before the server has confirmed it. A deferred row stays
+      // in the list (in its Deferred section): it is only released.
+      schedule(id, markedAt + LINGER_MS - Date.now(), outcomes.get(id)?.kind === "deferred");
       return;
     }
     const next = new Map(outcomes);
@@ -407,9 +429,9 @@
   const tabCount = (t: DeskTab): number | null => (isListTab(t) ? counts[t] : t === "pipeline" ? (pipeline.data?.total ?? null) : null);
 
   const rows = $derived(groups ? flatRows(groups) : []);
-  // Waiting rows are not work for the user: "All caught up" counts the ready rows only.
+  // Waiting and deferred rows are not work for the user: "All caught up" counts the ready rows only.
   const allHandled = $derived.by(() => {
-    const ready = rows.filter((r) => !r.waiting);
+    const ready = rows.filter((r) => sectionOf(r) === "ready");
     return ready.length > 0 && ready.every((r) => outcomes.has(r.id));
   });
   const listError = $derived(listTab === "approval" ? approval.error : listTab === "signoff" ? signoff.error : inbox.error);
@@ -540,6 +562,9 @@
             readOnly={!writes}
             waitingOpen={!!sectionOpen[sectionKey(listTab, "waiting")]}
             ontogglewaiting={() => toggleSection(listTab, "waiting")}
+            deferredOpen={!!sectionOpen[sectionKey(listTab, "deferred")]}
+            ontoggledeferred={() => toggleSection(listTab, "deferred")}
+            onundefer={(id) => void actions.undefer(id)}
             onselect={select}
             {onapproveall}
           />

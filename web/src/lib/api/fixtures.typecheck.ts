@@ -5,6 +5,7 @@ import type {
   ApiErrorBody,
   ApprovalBulkResponse,
   ApprovalResponse,
+  DeferRequest,
   FileStatResponse,
   HealthResponse,
   InboxResponse,
@@ -40,6 +41,8 @@ import issueDetailApproval from "./__fixtures__/issue-detail-approval.json";
 import issueDetailApprovalRejected from "./__fixtures__/issue-detail-approval-rejected.json";
 import inbox from "./__fixtures__/inbox.json";
 import inboxEmpty from "./__fixtures__/inbox-empty.json";
+import inboxDeferred from "./__fixtures__/inbox-deferred.json";
+import deferRequest from "./__fixtures__/defer-request.json";
 import pipeline from "./__fixtures__/pipeline.json";
 import pipelineEmpty from "./__fixtures__/pipeline-empty.json";
 import sliceMetrics from "./__fixtures__/slice-metrics.json";
@@ -75,6 +78,8 @@ export const issueDetailApprovalFixture: IssueDetail = issueDetailApproval;
 export const issueDetailApprovalRejectedFixture: IssueDetail = issueDetailApprovalRejected;
 export const inboxFixture: InboxResponse = inbox;
 export const inboxEmptyFixture: InboxResponse = inboxEmpty;
+export const inboxDeferredFixture: InboxResponse = inboxDeferred;
+export const deferRequestFixture: DeferRequest = deferRequest;
 export const pipelineFixture: PipelineResponse = pipeline;
 export const pipelineEmptyFixture: PipelineResponse = pipelineEmpty;
 export const sliceMetricsFixture: SliceMetricsResponse = sliceMetrics;

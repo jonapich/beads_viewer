@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { ListItem } from "../../lib/api/types";
+  import { deferPillOf } from "../../lib/issues/deferred";
   import { highlight } from "../../lib/issues/highlight";
   import type { IssueIndex } from "../../lib/issues/model";
   import { percent } from "../../lib/issues/present";
+  import DeferredPill from "./DeferredPill.svelte";
   import type { EdgeKind, IssueRow } from "../../lib/issues/tree";
 
   interface Props {
@@ -12,6 +14,8 @@
     /** Tree rows only: the placement, for the collapsed count and the "Blocked by" tag. */
     row?: IssueRow;
     muted?: boolean;
+    /** The page's refresh time, for the "deferred" pill's date. */
+    now?: number;
     /** Flat results: the search text to mark in the title. */
     query?: string;
     /** Flat results: a second line under the title (the breadcrumb). */
@@ -19,7 +23,7 @@
     onpeek: (id: string) => void;
   }
 
-  let { item, index, row, muted = false, query = "", below, onpeek }: Props = $props();
+  let { item, index, row, muted = false, now = Date.now(), query = "", below, onpeek }: Props = $props();
 
   const segments = $derived(highlight(item.title, query));
 
@@ -28,6 +32,7 @@
   const done = $derived(index.closedChildren.get(item.id) ?? 0);
   const pct = $derived(percent(done, kids));
   const ready = $derived(item.ready && item.status === "open" && !epic);
+  const deferred = $derived(deferPillOf(item, now));
   // Under its blocker the placement already says "blocked", so the tag is for the other rows.
   const lastEdge = $derived<EdgeKind>(row?.edges[row.edges.length - 1] ?? "child");
   const showBlocked = $derived(item.blocked && item.blocked_by.length > 0 && lastEdge === "child");
@@ -45,6 +50,7 @@
       <span class="pn">{done}/{kids}</span>
       <span class="prog" title="{done} of {kids} children closed"><i class="pct-{pct}"></i></span>
     {/if}
+    {#if deferred}<DeferredPill text={deferred} />{/if}
     {#if showBlocked}
       <span class="tag blk" title="Blocked by {item.blocked_by.join(', ')}">Blocked by {item.blocked_by.length}</span>
     {/if}

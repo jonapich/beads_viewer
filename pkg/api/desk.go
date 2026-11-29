@@ -21,7 +21,7 @@ func (s *server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeView(w, r, v, func() any {
-		inbox := agentdesk.BuildInbox(v.Snap.Issues, agentdesk.AwaitingLabels)
+		inbox := agentdesk.BuildInboxAt(v.Snap.Issues, agentdesk.AwaitingLabels, s.deskNow(v))
 		if inbox.Groups == nil {
 			inbox.Groups = []agentdesk.InboxGroup{}
 		}
@@ -64,6 +64,17 @@ func (s *server) handleSliceMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 		return report
 	})
+}
+
+// deskNow is the instant the desk judges a deferral at: the snapshot's reference
+// time, so the inbox, the meta counts and the write preconditions agree and the
+// body stays a function of the snapshot (its ETag); the clock when the snapshot
+// has none.
+func (s *server) deskNow(v *View) time.Time {
+	if t := v.Snap.ReferenceTime; !t.IsZero() {
+		return t
+	}
+	return s.now()
 }
 
 // now is the clock of the time-dependent endpoints; tests replace it.

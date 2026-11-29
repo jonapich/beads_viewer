@@ -31,6 +31,13 @@ type InboxItem struct {
 	Links     []Link    `json:"links,omitempty"`
 	Options   []Option  `json:"options,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Deferred: the user set the question aside (bd defer, or a defer_until in the
+	// future). It is not work for the user, whatever its readiness says, and it
+	// sorts after every other item. DeferUntil is the date when it has one,
+	// DeferReason the reason the user gave.
+	Deferred    bool       `json:"deferred,omitempty"`
+	DeferUntil  *time.Time `json:"defer_until,omitempty"`
+	DeferReason string     `json:"defer_reason,omitempty"`
 }
 
 // LinkCount is the number of links on the bead.
@@ -60,9 +67,12 @@ type InboxGroup struct {
 type Inbox struct {
 	Total int `json:"total"`
 	Ready int `json:"ready_to_judge"`
-	// Waiting is the number of waiting items (Total includes them).
-	Waiting int          `json:"waiting"`
-	Groups  []InboxGroup `json:"groups"`
+	// Waiting is the number of waiting items that are not deferred (Total
+	// includes them); Deferred the number of deferred items, whatever their
+	// readiness (Total includes them too). The two are disjoint.
+	Waiting  int          `json:"waiting"`
+	Deferred int          `json:"deferred,omitempty"`
+	Groups   []InboxGroup `json:"groups"`
 }
 
 // Items returns the inbox items in display order.
@@ -74,11 +84,17 @@ func (in Inbox) Items() []InboxItem {
 	return out
 }
 
-// BuildInbox collects the open beads labelled with any of labels (nil means
-// AwaitingLabels), grouped by epic. Within a group, beads that are not waiting
-// come first, then beads ready to judge, then by priority, then by ID. Groups
-// are ordered by epic id; the no-epic group comes last.
+// BuildInbox is BuildInboxAt at the current time.
 func BuildInbox(issues []model.Issue, labels []string) Inbox {
+	return BuildInboxAt(issues, labels, time.Now())
+}
+
+// BuildInboxAt collects the open beads labelled with any of labels (nil means
+// AwaitingLabels), grouped by epic. Within a group, deferred beads (see
+// DeferredAt, judged at now) come last, before them the waiting ones, then the
+// beads ready to judge, then by priority, then by ID. Groups are ordered by epic
+// id; the no-epic group comes last.
+func BuildInboxAt(issues []model.Issue, labels []string, now time.Time) Inbox {
 	if len(labels) == 0 {
 		labels = AwaitingLabels
 	}
@@ -113,24 +129,34 @@ func BuildInbox(issues []model.Issue, labels []string) Inbox {
 		if rd.Answer == nil {
 			item.Options = ParseOptions(issue.Description)
 		}
+		item.Deferred = DeferredAt(*issue, now)
+		if item.Deferred {
+			item.DeferUntil, item.DeferReason = issue.DeferUntil, DeferReasonOf(*issue)
+		}
 		g := groups[item.Epic]
 		if g == nil {
 			g = &InboxGroup{Epic: item.Epic, EpicTitle: epics.Title(item.Epic)}
 			groups[item.Epic] = g
 		}
 		g.Items = append(g.Items, item)
-		if item.ReadyToJudge {
+		switch {
+		case item.Deferred:
+			// Set aside by the user: neither ready to judge nor waiting on the agent.
+			inbox.Deferred++
+		case item.Waiting:
+			inbox.Waiting++
+		case item.ReadyToJudge:
 			g.Ready++
 			inbox.Ready++
-		}
-		if item.Waiting {
-			inbox.Waiting++
 		}
 		inbox.Total++
 	}
 	for _, g := range groups {
 		sort.SliceStable(g.Items, func(i, j int) bool {
 			a, b := g.Items[i], g.Items[j]
+			if a.Deferred != b.Deferred {
+				return !a.Deferred
+			}
 			if a.Waiting != b.Waiting {
 				return !a.Waiting
 			}

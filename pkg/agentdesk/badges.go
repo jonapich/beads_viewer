@@ -2,28 +2,37 @@ package agentdesk
 
 import (
 	"slices"
+	"time"
 
 	"github.com/Dicklesworthstone/beads_viewer/pkg/model"
 )
 
 // QuestionCounts splits the open beads awaiting the user by tab: the questions
-// the user can act on now, per category, and Waiting for the rest (the agent
-// owes something first, or the user's answer is not acted on yet).
-// Decision + Spec + Design + Playtest + Waiting equals BadgeCounts' awaiting,
-// and Waiting equals BuildInbox's Waiting.
+// the user can act on now, per category, Deferred for the ones the user set
+// aside (DeferredAt), and Waiting for the rest (the agent owes something first,
+// or the user's answer is not acted on yet). A deferred question is counted as
+// deferred only, whatever its readiness.
+// Decision + Spec + Design + Playtest + Waiting + Deferred equals BadgeCounts'
+// awaiting, and Waiting and Deferred equal BuildInbox's.
 type QuestionCounts struct {
 	Decision int `json:"decision"`
 	Spec     int `json:"spec"`
 	Design   int `json:"design"`
 	Playtest int `json:"playtest"`
 	Waiting  int `json:"waiting"`
+	// Deferred is left out of the JSON when 0.
+	Deferred int `json:"deferred,omitempty"`
 }
 
-// QuestionCountsOf counts the open awaiting beads with the rules of BuildInbox
-// (default labels): the category is that of the first awaiting label, and
-// waiting comes from ReadinessOf. (A Go package cannot have a function and a
-// type both called QuestionCounts.)
+// QuestionCountsOf is QuestionCountsAt at the current time.
 func QuestionCountsOf(issues []model.Issue) QuestionCounts {
+	return QuestionCountsAt(issues, time.Now())
+}
+
+// QuestionCountsAt counts the open awaiting beads with the rules of BuildInboxAt
+// (default labels): the category is that of the first awaiting label, deferred
+// is DeferredAt now, and waiting comes from ReadinessOf.
+func QuestionCountsAt(issues []model.Issue, now time.Time) QuestionCounts {
 	var qc QuestionCounts
 	for i := range issues {
 		issue := &issues[i]
@@ -38,6 +47,10 @@ func QuestionCountsOf(issues []model.Issue) QuestionCounts {
 			}
 		}
 		if label == "" {
+			continue
+		}
+		if DeferredAt(*issue, now) {
+			qc.Deferred++
 			continue
 		}
 		category := CategoryOf(label)

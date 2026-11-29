@@ -60,6 +60,14 @@ func (f *fakeWriter) AnswerQuestion(_ context.Context, text, removeLabel string)
 	return f.do(fmt.Sprintf("answer text=%q remove=%s", text, removeLabel))
 }
 
+func (f *fakeWriter) Defer(_ context.Context, until, reason string) (tracker.Result, error) {
+	return f.do(fmt.Sprintf("defer until=%q reason=%q", until, reason))
+}
+
+func (f *fakeWriter) Undefer(context.Context) (tracker.Result, error) {
+	return f.do("undefer")
+}
+
 func (f *fakeWriter) SetPriority(_ context.Context, p int) (tracker.Result, error) {
 	return f.do(fmt.Sprintf("priority %d", p))
 }

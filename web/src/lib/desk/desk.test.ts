@@ -32,8 +32,10 @@ import {
   readyCount,
   reconcile,
   removeRow,
+  sectionOf,
   selectionFor,
   signoffGroups,
+  splitSections,
   splitWaiting,
   OUTCOME_LABEL,
   LINGER_MS,
@@ -49,6 +51,7 @@ import {
   type Outcomes,
 } from "./desk";
 import inbox from "../api/__fixtures__/inbox.json";
+import inboxDeferred from "../api/__fixtures__/inbox-deferred.json";
 import signoff from "../api/__fixtures__/signoff.json";
 import approval from "../api/__fixtures__/approval.json";
 import pipeline from "../api/__fixtures__/pipeline.json";
@@ -780,5 +783,132 @@ describe("handled rows linger, whoever handled them", () => {
   it("names the elsewhere outcome and lingers two seconds", () => {
     expect(OUTCOME_LABEL.elsewhere).toBe("Handled elsewhere");
     expect(LINGER_MS).toBe(2000);
+  });
+});
+
+describe("deferred questions", () => {
+  const d = (id: string, extra: Partial<DeskRow> = {}) => row(id, { deferred: true, ...extra });
+  const w = (id: string) => row(id, { waiting: true });
+  // e1: ready a, deferred x, waiting y, ready b; no epic: deferred z, ready c.
+  const gs: DeskGroup[] = [
+    { epic: "e1", title: "Epic one", rows: [row("a"), d("x"), w("y"), row("b")] },
+    { epic: "", rows: [d("z"), row("c")] },
+  ];
+
+  it("maps the inbox fixture: a deferred item keeps its date and reason, and is neither ready nor waiting", () => {
+    const resp = inboxDeferred as InboxResponse;
+    const rows = flatRows(questionGroups(resp, "playtest"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: "fx-snooze", deferred: true, deferUntil: "2026-03-17T12:00:00Z", deferReason: "after the demo", ready: false, waiting: false });
+    const ice = flatRows(questionGroups(resp, "spec"))[0];
+    expect(ice).toMatchObject({ id: "fx-ice", deferred: true, ready: false, waiting: false });
+    expect(ice).not.toHaveProperty("deferUntil");
+    expect(ice).not.toHaveProperty("deferReason");
+    // The open one is untouched.
+    expect(flatRows(questionGroups(resp, "decision"))[0]).not.toHaveProperty("deferred");
+  });
+
+  it("leaves deferred items out of the tab counts", () => {
+    expect(questionCounts(inboxDeferred as InboxResponse)).toEqual({ decision: 1, spec: 0, design: 0, playtest: 0 });
+  });
+
+  it("a deferred item that also waits is deferred only", () => {
+    const resp: InboxResponse = {
+      total: 1,
+      ready_to_judge: 0,
+      waiting: 0,
+      deferred: 1,
+      groups: [
+        {
+          epic: "",
+          ready_to_judge: 0,
+          items: [
+            { id: "d1", title: "D1", label: "needs-design", category: "design", awaiting_labels: ["needs-design"], priority: 2, status: "deferred", ready_to_judge: true, waiting: true, waiting_on: "a mock", deferred: true, updated_at: "2026-03-01T10:00:00Z" },
+          ],
+        },
+      ],
+    };
+    const [r] = flatRows(questionGroups(resp, "design"));
+    expect(r).toMatchObject({ deferred: true, waiting: false, ready: false });
+    expect(sectionOf(r as DeskRow)).toBe("deferred");
+  });
+
+  it("puts a row in one section: deferred beats waiting", () => {
+    expect(sectionOf(row("a"))).toBe("ready");
+    expect(sectionOf(w("a"))).toBe("waiting");
+    expect(sectionOf(d("a"))).toBe("deferred");
+    expect(sectionOf({ waiting: true, deferred: true })).toBe("deferred");
+  });
+
+  it("splits each epic group into ready, waiting and deferred rows, keeping the order", () => {
+    const s = splitSections(gs);
+    expect(ids(s.ready)).toEqual(["e1:a,b", ":c"]);
+    expect(ids(s.waiting)).toEqual(["e1:y"]);
+    expect(ids(s.deferred)).toEqual(["e1:x", ":z"]);
+    expect(s.deferred[0]?.title).toBe("Epic one");
+    expect(splitSections([])).toEqual({ ready: [], waiting: [], deferred: [] });
+    // The older two-way split leaves a deferred row in neither side.
+    expect(ids(splitWaiting(gs).ready)).toEqual(["e1:a,b", ":c"]);
+  });
+
+  it("counts only the ready rows as what is left in a tab", () => {
+    expect(openCount(gs, done())).toBe(3);
+    expect(openCount(gs, done("a"))).toBe(2);
+  });
+
+  it("Skip and the move after an answer pass over deferred rows, and walk them from a deferred row", () => {
+    expect(nextUnhandled(gs, "a", done())).toBe("b");
+    expect(nextUnhandled(gs, "b", done())).toBe("c");
+    expect(nextUnhandled(gs, "c", done("a", "b"))).toBeNull();
+    expect(firstUnhandled(gs, done("a", "b", "c"))).toBeNull();
+    expect(nextUnhandled(gs, "x", done())).toBe("z");
+    expect(nextUnhandled(gs, "z", done())).toBe("x");
+  });
+
+  it("selects the first ready row, never a deferred one, and keeps a named deferred row", () => {
+    expect(selectionFor(gs, done(), null)).toEqual({ id: "a", vanished: false });
+    expect(selectionFor([{ epic: "", rows: [d("x")] }], done(), null)).toEqual({ id: null, vanished: false });
+    expect(selectionFor(gs, done(), "x")).toEqual({ id: "x", vanished: false });
+  });
+
+  it("deferring a row moves it to the Deferred section without reordering the rest", () => {
+    const before: DeskGroup[] = [{ epic: "e1", rows: [row("a"), row("b"), row("c")] }];
+    // The next snapshot lists b as deferred (and sorts it last, as the server does).
+    const after = reconcile(before, [{ epic: "e1", rows: [row("a"), row("c"), d("b")] }], new Set(["b"]));
+    expect(ids(after)).toEqual(["e1:a,b,c"]); // nothing on show moved
+    const s = splitSections(after);
+    expect(ids(s.ready)).toEqual(["e1:a,c"]);
+    expect(ids(s.deferred)).toEqual(["e1:b"]);
+  });
+
+  it("undeferring moves it back to its place in the list", () => {
+    const before: DeskGroup[] = [{ epic: "e1", rows: [row("a"), d("b"), row("c")] }];
+    const after = reconcile(before, [{ epic: "e1", rows: [row("a"), row("b"), row("c")] }], new Set());
+    expect(ids(splitSections(after).ready)).toEqual(["e1:a,b,c"]);
+    expect(splitSections(after).deferred).toEqual([]);
+  });
+
+  it("maps a deferred approval with its date and reason", () => {
+    const resp: ApprovalResponse = {
+      total: 2,
+      deferred: 1,
+      groups: [
+        {
+          epic: "",
+          items: [
+            { id: "ap-1", title: "One", issue_type: "task", priority: 1, created_at: "2026-03-01T00:00:00Z", state: "pending" },
+            { id: "ap-2", title: "Two", issue_type: "task", priority: 0, created_at: "2026-03-01T00:00:00Z", state: "pending", deferred: true, defer_until: "2026-03-17T12:00:00Z", defer_reason: "later" },
+          ],
+        },
+      ],
+    };
+    const [one, two] = flatRows(approvalGroups(resp));
+    expect(one).not.toHaveProperty("deferred");
+    expect(two).toMatchObject({ id: "ap-2", deferred: true, deferUntil: "2026-03-17T12:00:00Z", deferReason: "later" });
+    expect(openCount(approvalGroups(resp), done())).toBe(1);
+  });
+
+  it("labels the Deferred outcome", () => {
+    expect(OUTCOME_LABEL.deferred).toBe("Deferred");
   });
 });

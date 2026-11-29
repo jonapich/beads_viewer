@@ -34,6 +34,8 @@ export interface QuestionCounts {
   design: number;
   playtest: number;
   waiting: number;
+  /** The questions the user set aside (bd defer); absent when there are none. */
+  deferred?: number;
 }
 
 /** What a question bead waits on the agent for (pkg/agentdesk Wait; metadata wait, wait_note, wait_at, wait_by). */
@@ -62,7 +64,7 @@ export interface MetaCounts {
   closed: number;
   /** Open beads awaiting the user (any awaiting label, waiting ones included): GET /api/v1/inbox total. */
   awaiting: number;
-  /** `awaiting` split by tab: what the user can act on now, per category, and the waiting rest. Their sum is `awaiting`. */
+  /** `awaiting` split by tab: what the user can act on now, per category, then the waiting and the deferred rest. Their sum is `awaiting`. */
   questions: QuestionCounts;
   /** Closed beads pending sign-off: GET /api/v1/signoff total. Drives the nav badge. */
   signoff_pending: number;
@@ -329,6 +331,12 @@ export interface ApprovalItem {
   /** "pending" | "approved" | "rejected" */
   state: string;
   links?: Link[];
+  /** The user set the bead aside (bd defer, or a defer_until in the future); absent when it is not deferred. */
+  deferred?: boolean;
+  /** For a deferred bead set aside until a date: when it comes back (RFC 3339). */
+  defer_until?: string;
+  /** For a deferred bead: the reason the user gave. */
+  defer_reason?: string;
 }
 
 export interface ApprovalGroup {
@@ -340,7 +348,10 @@ export interface ApprovalGroup {
 
 /** GET /api/v1/approval: open beads pending approval, grouped by epic. */
 export interface ApprovalResponse {
+  /** Every item, the deferred ones included. */
   total: number;
+  /** How many of them are deferred; absent when there are none. */
+  deferred?: number;
   groups: ApprovalGroup[];
 }
 
@@ -380,6 +391,16 @@ export interface InboxItem {
   options?: DecisionOption[];
   /** RFC 3339 */
   updated_at: string;
+  /**
+   * The user set the question aside (bd defer, or a defer_until in the future). It is not work for the
+   * user whatever its readiness says (`waiting` and `ready_to_judge` keep their own values); absent
+   * when it is not deferred.
+   */
+  deferred?: boolean;
+  /** For a deferred bead set aside until a date: when it comes back (RFC 3339). */
+  defer_until?: string;
+  /** For a deferred bead: the reason the user gave. */
+  defer_reason?: string;
 }
 
 export interface InboxGroup {
@@ -395,8 +416,10 @@ export interface InboxResponse {
   /** Equals meta.counts.awaiting. */
   total: number;
   ready_to_judge: number;
-  /** Items that are waiting (`total` includes them). */
+  /** Items that are waiting and not deferred (`total` includes them). */
   waiting: number;
+  /** Items that are deferred (`total` includes them; absent when there are none). */
+  deferred?: number;
   groups: InboxGroup[];
 }
 
@@ -949,6 +972,20 @@ export interface AnswerRequest {
   option?: string;
   /** Free text, at most 10000 bytes; sent with an option it is appended to it. */
   text?: string;
+}
+
+/**
+ * Body of POST /api/v1/issues/{id}/defer (pkg/api/dto.go DeferRequest). POST .../undefer takes none.
+ * The issue must be open; deferring a deferred one moves its date.
+ */
+export interface DeferRequest {
+  /**
+   * Absent: deferred until someone undefers it (the icebox). Else "+<n><unit>" with unit min, h, d, w,
+   * m or y ("+7d"), or a date YYYY-MM-DD later than today; the tracker then reopens it by itself.
+   */
+  until?: string;
+  /** Why, at most 500 bytes; kept in the issue's notes and shown next to the date. */
+  reason?: string;
 }
 
 /** Body of PUT /api/v1/issues/{id}/priority (pkg/api/dto.go PriorityRequest). */

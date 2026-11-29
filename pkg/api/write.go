@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,8 @@ import (
 //	POST   /api/v1/issues/{id}/approval               {approve, note}
 //	POST   /api/v1/approval/approve                   {ids}
 //	POST   /api/v1/issues/{id}/answer                 {option, text}
+//	POST   /api/v1/issues/{id}/defer                  {until, reason}
+//	POST   /api/v1/issues/{id}/undefer
 //	PUT    /api/v1/issues/{id}/priority               {priority}
 //	PUT    /api/v1/issues/{id}/labels/close-candidate
 //	DELETE /api/v1/issues/{id}/labels/close-candidate
@@ -51,6 +54,8 @@ const (
 	subSignoff        = "signoff"
 	subApproval       = "approval"
 	subAnswer         = "answer"
+	subDefer          = "defer"
+	subUndefer        = "undefer"
 	subPriority       = "priority"
 	subCloseCandidate = "labels/close-candidate"
 )
@@ -61,6 +66,8 @@ type issueWriter interface {
 	Signoff(ctx context.Context, approve bool, note string) (tracker.Result, error)
 	Approval(ctx context.Context, approve bool, note string) (tracker.Result, error)
 	AnswerQuestion(ctx context.Context, text, removeLabel string) (tracker.Result, error)
+	Defer(ctx context.Context, until, reason string) (tracker.Result, error)
+	Undefer(ctx context.Context) (tracker.Result, error)
 	SetPriority(ctx context.Context, p int) (tracker.Result, error)
 	SetLabel(ctx context.Context, label string, on bool) (tracker.Result, error)
 	// Update is the PATCH field editor (beads-c2o.14): it re-reads the issue
@@ -85,7 +92,7 @@ func (s *server) writerFor(issue model.Issue, sourcePath string) (issueWriter, e
 
 func isWriteSub(sub string) bool {
 	switch sub {
-	case subSignoff, subApproval, subAnswer, subPriority, subCloseCandidate:
+	case subSignoff, subApproval, subAnswer, subDefer, subUndefer, subPriority, subCloseCandidate:
 		return true
 	}
 	return false
@@ -126,7 +133,9 @@ type writeRequest struct {
 	option   string
 	text     string
 	priority int
-	labelOn  bool // close-candidate: PUT adds, DELETE removes
+	labelOn  bool   // close-candidate: PUT adds, DELETE removes
+	until    string // defer: what bd takes for --until; "" defers with no date
+	reason   string // defer: why, optional
 }
 
 // handleIssueWrite serves the write endpoints; see the comment at the top of
@@ -148,10 +157,15 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 	}
 
 	var req writeRequest
-	if sub == subCloseCandidate {
+	switch sub {
+	case subCloseCandidate:
 		req.labelOn = r.Method == http.MethodPut
-	} else if !s.decodeWriteBody(w, r, sub, &req) {
-		return
+	case subUndefer:
+		// No body: there is nothing to choose.
+	default:
+		if !s.decodeWriteBody(w, r, sub, &req) {
+			return
+		}
 	}
 
 	v, issue, wr, unlock, ok := s.lockIssue(w, r, store, id)
@@ -192,6 +206,17 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 		} else {
 			req.text = agentdesk.DecisionComment(nil, req.text)
 		}
+	case subDefer:
+		// Deferring a deferred bead again is allowed: it moves the date.
+		if closedLike(issue.Status) {
+			writeError(w, http.StatusConflict, "conflict", id+" is closed and cannot be deferred")
+			return
+		}
+	case subUndefer:
+		if !agentdesk.DeferredAt(*issue, s.deskNow(v)) {
+			s.respondWrite(w, id, v, tracker.Result{}, nil)
+			return
+		}
 	case subPriority:
 		if issue.Priority == req.priority {
 			s.respondWrite(w, id, v, tracker.Result{}, nil)
@@ -224,6 +249,10 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 		res, err = wr.Approval(wctx, req.approve, req.note)
 	case subAnswer:
 		res, err = wr.AnswerQuestion(wctx, req.text, removeLabel)
+	case subDefer:
+		res, err = wr.Defer(wctx, req.until, req.reason)
+	case subUndefer:
+		res, err = wr.Undefer(wctx)
 	case subPriority:
 		res, err = wr.SetPriority(wctx, req.priority)
 	case subCloseCandidate:
@@ -491,6 +520,7 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 	var signoff SignoffRequest
 	var approval ApprovalRequest
 	var answer AnswerRequest
+	var deferral DeferRequest
 	var prio PriorityRequest
 	switch sub {
 	case subSignoff:
@@ -499,6 +529,8 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 		dst = &approval
 	case subAnswer:
 		dst = &answer
+	case subDefer:
+		dst = &deferral
 	default:
 		dst = &prio
 	}
@@ -543,6 +575,19 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 		if req.option == "" && req.text == "" {
 			return bad("an answer needs an option or text")
 		}
+	case subDefer:
+		if msg := checkText("reason", deferral.Reason); msg != "" {
+			return bad(msg)
+		}
+		req.reason = strings.TrimSpace(deferral.Reason)
+		if len(req.reason) > maxDeferReason {
+			return bad(fmt.Sprintf("reason is longer than %d bytes", maxDeferReason))
+		}
+		until, msg := checkDeferUntil(deferral.Until, s.now())
+		if msg != "" {
+			return bad(msg)
+		}
+		req.until = until
 	default:
 		if prio.Priority == nil {
 			return bad("priority is required")
@@ -553,6 +598,39 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 		req.priority = *prio.Priority
 	}
 	return true
+}
+
+// maxDeferReason caps the reason of a deferral: bd appends it to the bead's notes.
+const maxDeferReason = 500
+
+// deferOffset is a relative --until bd takes: +30min, +1h, +7d, +2w, +3m, +1y.
+var deferOffset = regexp.MustCompile(`^\+[1-9][0-9]{0,3}(?:min|h|d|w|m|y)$`)
+
+// checkDeferUntil validates the until of a deferral: empty (no date, the bead
+// stays deferred until someone undefers it), a relative offset (deferOffset), or
+// a date YYYY-MM-DD later than today. Anything else bd would read as natural
+// language ("tomorrow") or refuse, so the endpoint stays strict. It returns the
+// value to pass to bd, or the problem.
+func checkDeferUntil(until string, now time.Time) (string, string) {
+	until = strings.TrimSpace(until)
+	if until == "" {
+		return "", ""
+	}
+	if len(until) > 32 {
+		return "", "until is not a +<n><unit> offset or a YYYY-MM-DD date"
+	}
+	if deferOffset.MatchString(until) {
+		return until, ""
+	}
+	day, err := time.ParseInLocation("2006-01-02", until, time.Local)
+	if err != nil {
+		return "", "until is not a +<n><unit> offset or a YYYY-MM-DD date"
+	}
+	local := now.In(time.Local)
+	if !day.After(time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.Local)) {
+		return "", "until must be a day after today"
+	}
+	return until, ""
 }
 
 // checkText rejects a value that is too long or that bd cannot receive as an

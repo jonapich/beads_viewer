@@ -137,6 +137,7 @@ Write (beads-c2o.19, beads-c2o.14), one endpoint per existing action:
 |---|---|
 | `POST /api/v1/issues/{id}/signoff` `{approve, note}` | `Signoff` |
 | `POST /api/v1/issues/{id}/answer` `{text}` | `AnswerQuestion` |
+| `POST /api/v1/issues/{id}/defer` `{until?, reason?}` / `POST .../undefer` | `Defer` / `Undefer` (`bd defer`, `bd undefer`; `until` is `+<n><unit>` or a later `YYYY-MM-DD`, none means deferred until undeferred) |
 | `PUT /api/v1/issues/{id}/priority` `{priority}` | `SetPriority` |
 | `PUT /api/v1/issues/{id}/labels/close-candidate` / `DELETE` | `SetLabel` |
 | `PATCH /api/v1/issues/{id}` `{title?, status?, priority?, assignee?, type?, description?, base_updated_at}` | `Update` (only fields the `O` editor supports) |

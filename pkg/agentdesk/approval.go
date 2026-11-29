@@ -32,6 +32,12 @@ type ApprovalItem struct {
 	CreatedBy string    `json:"created_by,omitempty"`
 	State     string    `json:"state"`
 	Links     []Link    `json:"links,omitempty"`
+	// Deferred: the user set the bead aside (see DeferredAt). It sorts after the
+	// other items of its group and is not counted as awaiting approval.
+	// DeferUntil is the date when it has one, DeferReason the reason given.
+	Deferred    bool       `json:"deferred,omitempty"`
+	DeferUntil  *time.Time `json:"defer_until,omitempty"`
+	DeferReason string     `json:"defer_reason,omitempty"`
 }
 
 // ApprovalGroup is the pending approvals of one epic.
@@ -43,8 +49,11 @@ type ApprovalGroup struct {
 
 // Approvals is every open bead pending approval, grouped by epic.
 type Approvals struct {
-	Total  int             `json:"total"`
-	Groups []ApprovalGroup `json:"groups"`
+	// Total counts every item, the deferred ones included; Deferred is how many
+	// of them are deferred (left out of the JSON when 0).
+	Total    int             `json:"total"`
+	Deferred int             `json:"deferred,omitempty"`
+	Groups   []ApprovalGroup `json:"groups"`
 }
 
 // Items returns the approval items in display order.
@@ -93,25 +102,36 @@ func ApprovalOf(issue model.Issue) *ApprovalRecord {
 	}
 }
 
-// ApprovalCount is the number of open beads pending approval: the approval
-// list's total and the nav badge. It is separate from BadgeCounts, whose
-// signature the TUI footer depends on.
+// ApprovalCount is ApprovalCountAt at the current time.
 func ApprovalCount(issues []model.Issue) int {
+	return ApprovalCountAt(issues, time.Now())
+}
+
+// ApprovalCountAt is the number of open beads pending approval that are not
+// deferred at now: the approval tab's count and the nav badge, which equal the
+// approval list's total less its deferred. It is separate from BadgeCounts,
+// whose signature the TUI footer depends on.
+func ApprovalCountAt(issues []model.Issue, now time.Time) int {
 	n := 0
 	for i := range issues {
-		if isOpen(&issues[i]) && ApprovalState(issues[i]) == ApprovalPending {
+		if isOpen(&issues[i]) && ApprovalState(issues[i]) == ApprovalPending && !DeferredAt(issues[i], now) {
 			n++
 		}
 	}
 	return n
 }
 
-// BuildApprovals lists the open beads pending approval, grouped by epic. Within
-// a group: priority ascending (P0 first), then oldest created first, then ID.
-// Groups: the lowest best priority first, then the group with the oldest item;
-// the no-epic group comes last. A bead with no created_at sorts after the dated
-// ones.
+// BuildApprovals is BuildApprovalsAt at the current time.
 func BuildApprovals(issues []model.Issue) Approvals {
+	return BuildApprovalsAt(issues, time.Now())
+}
+
+// BuildApprovalsAt lists the open beads pending approval, grouped by epic.
+// Within a group: deferred beads (DeferredAt now) last, otherwise priority
+// ascending (P0 first), then oldest created first, then ID. Groups: the lowest
+// best priority first, then the group with the oldest item; the no-epic group
+// comes last. A bead with no created_at sorts after the dated ones.
+func BuildApprovalsAt(issues []model.Issue, now time.Time) Approvals {
 	epics := NewEpicIndex(issues)
 	groups := map[string]*ApprovalGroup{}
 	var out Approvals
@@ -125,6 +145,10 @@ func BuildApprovals(issues []model.Issue) Approvals {
 			IssueType: string(issue.IssueType), Priority: issue.Priority,
 			CreatedAt: issue.CreatedAt, CreatedBy: issue.CreatedBy,
 			State: ApprovalPending, Links: Links(*issue),
+		}
+		if item.Deferred = DeferredAt(*issue, now); item.Deferred {
+			item.DeferUntil, item.DeferReason = issue.DeferUntil, DeferReasonOf(*issue)
+			out.Deferred++
 		}
 		g := groups[item.Epic]
 		if g == nil {
@@ -145,6 +169,9 @@ func BuildApprovals(issues []model.Issue) Approvals {
 	for _, g := range groups {
 		sort.SliceStable(g.Items, func(i, j int) bool {
 			a, b := g.Items[i], g.Items[j]
+			if a.Deferred != b.Deferred {
+				return !a.Deferred
+			}
 			if a.Priority != b.Priority {
 				return a.Priority < b.Priority
 			}

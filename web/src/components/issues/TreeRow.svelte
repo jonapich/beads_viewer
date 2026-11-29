@@ -77,7 +77,7 @@
     {/if}
     <StatusGlyph {status} dim={row.context} />
     {#if narrow && row.depth > 4}<span class="deep" title="Nesting level {row.depth + 1}">+{row.depth - 4}</span>{/if}
-    <TitleLine {item} {index} {row} muted={item.status === "closed" || row.context} {onpeek} />
+    <TitleLine {item} {index} {row} muted={item.status === "closed" || row.context} {now} {onpeek} />
   </div>
   <div class="rl2">
     <span class="c-id" class:dim={row.context} title={item.id}>{item.id}</span>

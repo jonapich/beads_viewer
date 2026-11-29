@@ -89,12 +89,12 @@ type MetaCounts struct {
 	Awaiting       int `json:"awaiting"`
 	SignoffPending int `json:"signoff_pending"`
 	// ApprovalPending is the open beads waiting for the user's approval (the
-	// needs-approval gate): GET /api/v1/approval's total, from
-	// agentdesk.ApprovalCount.
+	// needs-approval gate) that are not deferred: GET /api/v1/approval's total
+	// less its deferred, from agentdesk.ApprovalCountAt.
 	ApprovalPending int `json:"approval_pending"`
 	// Questions splits Awaiting by tab: the questions the user can act on now
-	// (decision, spec, design, playtest) and the waiting ones. Their sum equals
-	// Awaiting; agentdesk.QuestionCountsOf.
+	// (decision, spec, design, playtest), the waiting ones and the deferred ones
+	// (left out when 0). Their sum equals Awaiting; agentdesk.QuestionCountsAt.
 	Questions agentdesk.QuestionCounts `json:"questions"`
 }
 
@@ -398,10 +398,13 @@ type SignoffResponse struct {
 type ApprovalDTO = agentdesk.ApprovalRecord
 
 // ApprovalResponse is GET /api/v1/approval: the open beads pending approval,
-// grouped by epic, in agentdesk.BuildApprovals order.
+// grouped by epic, in agentdesk.BuildApprovalsAt order. Total includes the
+// deferred ones (Deferred of them; left out of the JSON when 0), which come last
+// in their group.
 type ApprovalResponse struct {
-	Total  int                       `json:"total"`
-	Groups []agentdesk.ApprovalGroup `json:"groups"`
+	Total    int                       `json:"total"`
+	Deferred int                       `json:"deferred,omitempty"`
+	Groups   []agentdesk.ApprovalGroup `json:"groups"`
 }
 
 // TriageResponse is GET /api/v1/triage: close to robot-triage, but GUI-specific
@@ -567,6 +570,17 @@ type ApproveAllResponse struct {
 type AnswerRequest struct {
 	Option string `json:"option,omitempty"`
 	Text   string `json:"text,omitempty"`
+}
+
+// DeferRequest is the body of POST /api/v1/issues/{id}/defer; POST .../undefer
+// takes none. Until is empty (no date: deferred until someone undefers it), a
+// relative offset such as "+7d" (+<n> and min, h, d, w, m or y), or a date
+// YYYY-MM-DD later than today; with a date the tracker reopens the issue by
+// itself. Reason is optional, at most 500 bytes; it is kept in the issue's notes
+// and in its defer_reason metadata. The issue must be open.
+type DeferRequest struct {
+	Until  string `json:"until,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // PriorityRequest is the body of PUT /api/v1/issues/{id}/priority: 0 (P0) to 4

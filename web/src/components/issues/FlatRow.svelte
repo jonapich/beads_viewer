@@ -45,7 +45,7 @@
 <div class="row" class:closed={item.status === "closed"} class:sel={selected} class:narrow class:busy data-row data-id={item.id}>
   <div class="rl1">
     <StatusGlyph {status} />
-    <TitleLine {item} {index} muted={item.status === "closed"} {query} {onpeek} below={crumb} />
+    <TitleLine {item} {index} muted={item.status === "closed"} {now} {query} {onpeek} below={crumb} />
   </div>
   <div class="rl2">
     <span class="c-id" title={item.id}>{#each idSegments as s, i (i)}{#if s.m}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}</span>

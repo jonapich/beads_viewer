@@ -6,6 +6,7 @@ import type {
   ApprovalRequest,
   ApprovalResponse,
   ApproveAllRequest,
+  DeferRequest,
   FileStatResponse,
   HealthResponse,
   InboxResponse,
@@ -279,6 +280,16 @@ export const postApproveAll = (ids: readonly string[]) =>
 /** Answers a needs-decision / needs-design issue: an option key, free text, or both. */
 export const postAnswer = (id: string, req: AnswerRequest) =>
   sendJSON<WriteResponse>("POST", issueActionPath(id, "answer"), req);
+
+/**
+ * Sets an open issue aside (bd defer): until a date (a snooze the tracker reopens by itself), or with no
+ * date until someone undefers it. 409 for a closed issue; 400 for an `until` the server does not take.
+ */
+export const postDefer = (id: string, req: DeferRequest) =>
+  sendJSON<WriteResponse>("POST", issueActionPath(id, "defer"), req);
+
+/** Brings a deferred issue back (bd undefer). A no-op 200 when it is not deferred. */
+export const postUndefer = (id: string) => sendJSON<WriteResponse>("POST", issueActionPath(id, "undefer"));
 
 /** Sets the priority, 0 (P0) to 4 (P4). */
 export const putPriority = (id: string, priority: number) =>

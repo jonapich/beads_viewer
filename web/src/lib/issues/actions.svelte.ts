@@ -1,5 +1,5 @@
-import type { AnswerRequest, ApprovalBulkResponse, ApprovalRequest, SignoffRequest, WriteResponse } from "../api/types";
-import type { ToastKind } from "../toasts.svelte";
+import type { AnswerRequest, ApprovalBulkResponse, ApprovalRequest, DeferRequest, SignoffRequest, WriteResponse } from "../api/types";
+import type { ToastAction, ToastKind } from "../toasts.svelte";
 
 /** The write calls (lib/api/client.ts); tests pass a fake. */
 export interface WriteClient {
@@ -7,13 +7,15 @@ export interface WriteClient {
   postAnswer(id: string, req: AnswerRequest): Promise<WriteResponse>;
   postApproval(id: string, req: ApprovalRequest): Promise<WriteResponse>;
   postApproveAll(ids: readonly string[]): Promise<ApprovalBulkResponse>;
+  postDefer(id: string, req: DeferRequest): Promise<WriteResponse>;
+  postUndefer(id: string): Promise<WriteResponse>;
   putPriority(id: string, priority: number): Promise<WriteResponse>;
   setCloseCandidate(id: string, on: boolean): Promise<WriteResponse>;
 }
 
 export interface ActionsEnv {
   client: WriteClient;
-  toasts: { push(kind: ToastKind, text: string): unknown };
+  toasts: { push(kind: ToastKind, text: string, action?: ToastAction): unknown };
   /** meta.capabilities.writes: with false every action is refused without a request. */
   writable: () => boolean;
   /** IssuesFeed.refresh: resolves once the list has been refetched. */
@@ -37,7 +39,7 @@ export const optionKey = (id: string) => `o:${id}`;
 
 /**
  * The quick actions the list, the peek drawer and the agent desk offer (sign-off approve and
- * dispute, answer, priority, close-candidate, and the desk's approve, reject and approve-all),
+ * dispute, answer, priority, close-candidate, and the desk's approve, reject, approve-all, defer and undefer),
  * one request at a time per issue. Holds the UI state around them: which issues are busy,
  * which dispute or rejection form is open, and the unsent drafts (they survive the drawer re-rendering on a data
  * refresh and are dropped only when the write succeeded).
@@ -49,6 +51,8 @@ export class IssueActions {
   disputeOpen = $state<string | null>(null);
   /** The issue whose rejection reason form is open, if any. */
   rejectOpen = $state<string | null>(null);
+  /** The issue whose Defer choice (until when, why) is open, if any. */
+  deferOpen = $state<string | null>(null);
   private drafts = $state.raw<Readonly<Record<string, string>>>({});
   /** The follow-up bead a dispute filed, by disputed issue id (the full-page view links to it). */
   followUps = $state.raw<Readonly<Record<string, string>>>({});
@@ -89,7 +93,7 @@ export class IssueActions {
    * server accepted it. A refused or failed write toasts the server's message (bd's
    * stderr for a tracker failure) and resolves false.
    */
-  private async run(id: string, call: () => Promise<WriteResponse>, success: (r: WriteResponse) => string): Promise<boolean> {
+  private async run(id: string, call: () => Promise<WriteResponse>, success: (r: WriteResponse) => string, action?: ToastAction): Promise<boolean> {
     if (this.busy.has(id) || !this.env.writable()) return false;
     this.setBusy(id, true);
     try {
@@ -102,7 +106,8 @@ export class IssueActions {
         this.env.onFailed?.(id, message);
         return false;
       }
-      this.env.toasts.push("success", success(resp));
+      if (action) this.env.toasts.push("success", success(resp), action);
+      else this.env.toasts.push("success", success(resp));
       if (resp.warning) this.env.toasts.push("warning", resp.warning);
       // Before the refetch lands, so the row is not filtered out of the list under the cursor.
       this.env.sticky(id);
@@ -210,6 +215,21 @@ export class IssueActions {
     }
   }
 
+  /**
+   * Sets an open bead aside (bd defer). With no `until` it stays deferred until it is undeferred. The
+   * success toast offers Undo, which undefers it. The form closes on success.
+   */
+  async defer(id: string, req: DeferRequest): Promise<boolean> {
+    const ok = await this.run(id, () => this.env.client.postDefer(id, req), () => `Deferred ${id}`, { label: "Undo", run: () => void this.undefer(id) });
+    if (ok && this.deferOpen === id) this.deferOpen = null;
+    return ok;
+  }
+
+  /** Brings a deferred bead back (bd undefer). */
+  undefer(id: string): Promise<boolean> {
+    return this.run(id, () => this.env.client.postUndefer(id), () => `Undeferred ${id}`);
+  }
+
   /** Needs an option or non-blank text; the drafts go on success. */
   async answer(id: string, req: AnswerRequest): Promise<boolean> {
     const option = req.option ?? "";
@@ -235,5 +255,13 @@ export class IssueActions {
 
   closeReject(): void {
     this.rejectOpen = null;
+  }
+
+  openDefer(id: string): void {
+    this.deferOpen = id;
+  }
+
+  closeDefer(): void {
+    this.deferOpen = null;
   }
 }

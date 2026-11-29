@@ -13,10 +13,12 @@
   import Section from "../components/detail/Section.svelte";
   import SignoffCard from "../components/detail/SignoffCard.svelte";
   import RowActionsPopover from "../components/issues/RowActionsPopover.svelte";
+  import Notice from "../components/work/Notice.svelte";
   import DescriptionEditor from "../components/detail/DescriptionEditor.svelte";
   import { refocus as refocusOn, refocusForm } from "../components/detail/focus";
-  import { patchIssue, postAnswer, postApproval, postApproveAll, postSignoff, putPriority, setCloseCandidate } from "../lib/api/client";
+  import { patchIssue, postAnswer, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../lib/api/client";
   import { IssueActions } from "../lib/issues/actions.svelte";
+  import { deferNotice } from "../lib/issues/deferred";
   import { actionTarget, designOpenByDefault, isReadOnly, noteHolds, readOnlyNotice, relationshipCount } from "../lib/issues/detail";
   import { DetailFeed } from "../lib/issues/detail-feed.svelte";
   import type { IssueDetail as IssueDetailT } from "../lib/api/types";
@@ -49,7 +51,7 @@
   const writes = $derived(feed.meta?.capabilities?.writes ?? false);
   const readOnly = $derived(isReadOnly(writes, detail));
   const actions = new IssueActions({
-    client: { postSignoff, postAnswer, postApproval, postApproveAll, putPriority, setCloseCandidate },
+    client: { postSignoff, postAnswer, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
     toasts,
     writable: () => !readOnly,
     // After our own write lands, the open field editors move to the new updated_at (when their
@@ -73,6 +75,8 @@
     blocked: (issue) => actions.isBusy(issue),
   });
   const busy = $derived(actions.isBusy(id) || edits.isBusy(id));
+  // A deferred bead says so, with the date and reason, and offers Undefer (the Undo of the desk's Defer).
+  const deferred = $derived(detail ? deferNotice(detail, now) : "");
 
   // The same gates as a list row, fed by the detail.
   const target = $derived(detail ? actionTarget(detail) : null);
@@ -180,6 +184,9 @@
         <FieldRail {edits} {detail} {busy} {readOnly} oncandidate={(on) => void actions.setCloseCandidate(detail.id, on)} />
       </div>
       <div class="main">
+        {#if deferred}
+          <Notice tone="info" text={deferred} action={readOnly || busy ? undefined : { label: "Undefer", run: () => void actions.undefer(detail.id) }} />
+        {/if}
         {#if showSignoff && detail.signoff}
           <SignoffCard
             id={detail.id}

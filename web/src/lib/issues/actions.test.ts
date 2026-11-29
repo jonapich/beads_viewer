@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import type { ApprovalBulkResponse, WriteResponse } from "../api/types";
+import type { ToastAction } from "../toasts.svelte";
 import { answerKey, IssueActions, noteKey, optionKey, rejectKey, type ActionsEnv, type WriteClient } from "./actions.svelte";
 
 const resp = (over: Partial<WriteResponse> = {}): WriteResponse => ({ id: "x-1", generation: 2, data_hash: "h", ...over });
@@ -12,20 +13,23 @@ function setup(over: { writable?: boolean; client?: Partial<WriteClient>; refres
     postAnswer: vi.fn(async (id, req) => (log.push(`answer ${id} ${JSON.stringify(req)}`), resp())),
     postApproval: vi.fn(async (id, req) => (log.push(`approval ${id} ${JSON.stringify(req)}`), resp())),
     postApproveAll: vi.fn(async (ids) => (log.push(`approve-all ${ids.join(",")}`), { approved: [...ids], failed: [], generation: 2, data_hash: "h" })),
+    postDefer: vi.fn(async (id, req) => (log.push(`defer ${id} ${JSON.stringify(req)}`), resp())),
+    postUndefer: vi.fn(async (id) => (log.push(`undefer ${id}`), resp())),
     putPriority: vi.fn(async (id, p) => (log.push(`priority ${id} ${p}`), resp())),
     setCloseCandidate: vi.fn(async (id, on) => (log.push(`candidate ${id} ${on}`), resp())),
     ...over.client,
   };
   const toasts: Array<[string, string]> = [];
+  const toastActions: ToastAction[] = [];
   const sticky: string[] = [];
   const env: ActionsEnv = {
     client,
-    toasts: { push: (kind, text) => toasts.push([kind, text]) },
+    toasts: { push: (kind, text, action) => (action && toastActions.push(action), toasts.push([kind, text])) },
     writable: () => over.writable ?? true,
     refresh: over.refresh ?? (async () => void log.push("refresh")),
     sticky: (id) => (log.push(`sticky ${id}`), sticky.push(id)),
   };
-  return { actions: new IssueActions(env), client, toasts, sticky, log };
+  return { actions: new IssueActions(env), client, toasts, toastActions, sticky, log };
 }
 
 describe("IssueActions", () => {
@@ -334,5 +338,55 @@ describe("IssueActions onFailed", () => {
     await ok.actions.approve("x-1");
     expect(ro.failed).toEqual([]);
     expect(ok.failed).toEqual([]);
+  });
+});
+
+describe("IssueActions defer and undefer", () => {
+  it("defers with the form's request, toasts with an Undo and closes the form", async () => {
+    const { actions, toasts, toastActions, log } = setup();
+    actions.openDefer("x-1");
+    await expect(actions.defer("x-1", { until: "+7d", reason: "after the demo" })).resolves.toBe(true);
+    expect(log).toEqual(['defer x-1 {"until":"+7d","reason":"after the demo"}', "sticky x-1", "refresh"]);
+    expect(toasts).toEqual([["success", "Deferred x-1"]]);
+    expect(actions.deferOpen).toBeNull();
+    expect(toastActions.map((a) => a.label)).toEqual(["Undo"]);
+  });
+
+  it("the toast's Undo undefers the same bead", async () => {
+    const { actions, client, toastActions, toasts } = setup();
+    await actions.defer("x-1", {});
+    toastActions[0]?.run();
+    await vi.waitFor(() => expect(client.postUndefer).toHaveBeenCalledWith("x-1"));
+    await vi.waitFor(() => expect(toasts).toContainEqual(["success", "Undeferred x-1"]));
+  });
+
+  it("undefers and says so", async () => {
+    const { actions, toasts, toastActions, log } = setup();
+    await expect(actions.undefer("x-1")).resolves.toBe(true);
+    expect(log).toEqual(["undefer x-1", "sticky x-1", "refresh"]);
+    expect(toasts).toEqual([["success", "Undeferred x-1"]]);
+    expect(toastActions).toEqual([]);
+  });
+
+  it("keeps the form open when the write fails, and sends nothing on a read-only tracker", async () => {
+    const failing = setup({ client: { postDefer: vi.fn(async () => Promise.reject(new ApiError(409, "conflict", "x-1 is closed and cannot be deferred"))) } });
+    failing.actions.openDefer("x-1");
+    await expect(failing.actions.defer("x-1", {})).resolves.toBe(false);
+    expect(failing.actions.deferOpen).toBe("x-1");
+    expect(failing.toasts).toEqual([["danger", "x-1 is closed and cannot be deferred"]]);
+
+    const ro = setup({ writable: false });
+    await expect(ro.actions.defer("x-1", {})).resolves.toBe(false);
+    await expect(ro.actions.undefer("x-1")).resolves.toBe(false);
+    expect(ro.client.postDefer).not.toHaveBeenCalled();
+    expect(ro.client.postUndefer).not.toHaveBeenCalled();
+  });
+
+  it("opens and closes the form", () => {
+    const { actions } = setup();
+    actions.openDefer("x-2");
+    expect(actions.deferOpen).toBe("x-2");
+    actions.closeDefer();
+    expect(actions.deferOpen).toBeNull();
   });
 });

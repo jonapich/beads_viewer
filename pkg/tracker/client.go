@@ -145,6 +145,52 @@ func (c *Client) SetLabel(ctx context.Context, label string, on bool) (Result, e
 	return c.write(ctx, []op{{args: []string{"update", "--json", flag + label}}})
 }
 
+// Defer sets the bead aside with `defer --json [--until=<until>] [--reason=<reason>]`.
+// until is what bd accepts (+7d, tomorrow, 2026-12-06); empty is the icebox
+// (deferred until someone undefers it), a date a snooze that bd reopens by
+// itself. bd keeps the reason in the bead's notes, so bv records a copy in the
+// defer_reason metadata (agentdesk.MetaDeferReason) as well, which it can show
+// next to the date; a deferral without a reason drops the copy of an earlier one.
+// A tracker without `defer` gets the equivalent `update --status=deferred
+// [--defer=<until>]` (the reason then lives in the metadata only).
+func (c *Client) Defer(ctx context.Context, until, reason string) (Result, error) {
+	return c.write(ctx, c.deferOps(until, reason))
+}
+
+func (c *Client) deferOps(until, reason string) []op {
+	args := []string{"defer", "--json"}
+	legacy := []string{"update", "--json", "--status=deferred"}
+	if until != "" {
+		args = append(args, "--until="+until)
+		legacy = append(legacy, "--defer="+until)
+	}
+	if reason != "" {
+		args = append(args, "--reason="+reason)
+	}
+	ops := []op{{args: args, fallback: []op{{args: legacy}}}}
+	if reason != "" {
+		ops = append(ops, op{args: []string{"update", "--json", "--set-metadata=" + agentdesk.MetaDeferReason + "=" + reason}})
+	} else if agentdesk.DeferReasonOf(c.issue) != "" {
+		ops = append(ops, c.dropDeferReasonOp())
+	}
+	return ops
+}
+
+func (c *Client) dropDeferReasonOp() op {
+	return op{args: []string{"update", "--json", "--unset-metadata=" + agentdesk.MetaDeferReason}}
+}
+
+// Undefer brings a deferred bead back with `undefer --json` (status open, the
+// date cleared), dropping the defer_reason copy when the bead has one. A tracker
+// without `undefer` gets `update --status=open --defer=`.
+func (c *Client) Undefer(ctx context.Context) (Result, error) {
+	ops := []op{{args: []string{"undefer", "--json"}, fallback: []op{{args: []string{"update", "--json", "--status=open", "--defer="}}}}}
+	if agentdesk.DeferReasonOf(c.issue) != "" {
+		ops = append(ops, c.dropDeferReasonOp())
+	}
+	return c.write(ctx, ops)
+}
+
 // AddComment runs `comments add -- <id> <text>`.
 func (c *Client) AddComment(ctx context.Context, text string) (Result, error) {
 	return c.write(ctx, []op{commentOp(text)})

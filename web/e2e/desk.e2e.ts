@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, test, writeResponse } from "./fixtures";
+import { expect, row, test, writeResponse } from "./fixtures";
 
 // The agent desk (beads-c2o.11). The real tracker covers the flows; page.route mocks cover what a
 // small fixture cannot reach (a stale claim, an empty metrics report). The desk beads in the
@@ -590,6 +590,155 @@ test.describe("agent desk", () => {
     await expect(page.getByText("No bead carries slice_outcome metadata.")).toBeVisible();
   });
 
+  // ---- Defer (beads-hbq.9). The question set aside in the fixture (deskDeferred) is only read; the flows
+  // that write use deskDesignReady (the Design tab's one ready row) and put it back, so no other test sees it.
+
+  test("Playtest: a deferred question sits in a collapsed Deferred section with its date and reason, out of every count", async ({ page, rw, tracker: { ids } }) => {
+    const writes = collectWrites(page);
+    await page.goto(`${rw.base}/desk?tab=playtest`);
+    const list = page.locator("[data-desk-list]");
+    // Not counted: /meta puts it in questions.deferred, and the tab, the badge and the summary line count only the other playtests
+    // (how many is for the tests that answer them to say, so this one reads it from /meta).
+    const meta = (await (await page.request.get(rw.base + "/api/v1/meta")).json()) as { counts: { questions: { playtest: number; deferred?: number } } };
+    expect(meta.counts.questions.deferred).toBe(1);
+    const open = meta.counts.questions.playtest;
+    await expect(tabButton(page, /^Playtest/).locator(".n")).toHaveText(String(open));
+    await expect(page.locator(".summary").getByRole("button", { name: new RegExp(`^${open} playtests?$`) })).toBeVisible();
+    await expect(deskLink(page).locator(".badge")).toHaveText(String(await badgeTotal(page, rw.base)));
+    // Under its own collapsed header, below the ready rows (and below Waiting).
+    const header = list.getByRole("button", { name: "Deferred · 1" });
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(list.locator(`[data-row="${ids.deskDeferred}"]`)).toHaveCount(0);
+    expect(await list.locator("[data-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-section")))).toEqual(["waiting", "deferred"]);
+
+    await header.click();
+    await expect(header).toHaveAttribute("aria-expanded", "true");
+    const deferred = list.locator(`[data-section="deferred"] [data-row="${ids.deskDeferred}"]`);
+    await expect(deferred).toBeVisible();
+    // The pill carries the date; the reason is on the row's second line; the row can be undeferred in place.
+    await expect(deferred.locator("[data-deferred]")).toHaveText(/^deferred · [A-Z][a-z]{2} \d{1,2}(, \d{4})?$/);
+    await expect(deferred).toContainText("Deferred: after the demo");
+    await expect(deferred).not.toContainText("Ready to judge");
+    await expect(list.getByRole("button", { name: `Undefer ${ids.deskDeferred}` })).toBeEnabled();
+
+    // Its pane says so and offers Undefer, not Defer; Skip stays on the deferred rows and writes nothing.
+    await deferred.click();
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskDeferred);
+    await expect(pane.locator("[data-deferred]")).toBeVisible();
+    await expect(pane.getByRole("status").filter({ hasText: "Deferred until" })).toContainText(/Deferred until [A-Z][a-z]{2} \d{1,2}(, \d{4})?: after the demo\./);
+    await expect(pane.getByRole("button", { name: "Undefer" })).toBeVisible();
+    await expect(pane.getByRole("button", { name: "Defer", exact: true })).toHaveCount(0);
+    await pane.getByRole("button", { name: "Skip" }).click();
+    await expect(toastArea(page)).toContainText("Nothing else in Playtest.");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskDeferred);
+
+    // Other lists show the pill too: the Issues list marks the bead as deferred.
+    await page.goto(`${rw.base}/issues`);
+    await expect(row(page, ids.deskDeferred).locator("[data-deferred]")).toContainText(/^deferred · /);
+    expect(writes).toEqual([]);
+  });
+
+  test("Defer: the pane's inline choice defers with a week and a reason, the row moves to the Deferred section, and Undefer brings it back", async ({ page, rw, tracker }) => {
+    test.setTimeout(90_000);
+    const { deskDesignReady: id } = tracker.ids;
+    await page.goto(`${rw.base}/desk?tab=design&id=${id}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", id);
+    const list = page.locator("[data-desk-list]");
+    await expect(tabButton(page, /^Design/).locator(".n")).toHaveText("1");
+
+    // The button opens a small inline choice: until I undefer, one week, a date; and an optional reason.
+    await pane.getByRole("button", { name: "Defer", exact: true }).click();
+    const form = pane.getByRole("form", { name: "Defer" });
+    await expect(form.getByRole("radio", { name: "Until I undefer" })).toBeChecked();
+    await expect(form.getByRole("radio", { name: "One week" })).toBeVisible();
+    await expect(form.getByLabel("Day it comes back")).toBeVisible();
+    // A date must be after today.
+    await form.getByRole("radio", { name: "A date" }).check();
+    await form.getByRole("button", { name: "Defer", exact: true }).click();
+    await expect(form.getByRole("alert")).toContainText("Pick the day it comes back.");
+    await form.getByRole("radio", { name: "One week" }).check();
+    await form.getByLabel("Reason (optional)").fill("after the demo");
+
+    const post = writeResponse(page, "POST", id, "/defer");
+    await form.getByRole("button", { name: "Defer", exact: true }).click();
+    // The row says Deferred at once; the request carries the week and the reason.
+    await expect(list.locator(`[data-row="${id}"]`)).toContainText("Deferred");
+    const response = await post;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON()).toEqual({ until: "+7d", reason: "after the demo" });
+    const bead = tracker.json<Array<{ status: string; defer_until?: string; metadata?: Record<string, unknown> }>>("show", id, "--json")[0];
+    expect(bead?.status).toBe("deferred");
+    expect(bead?.defer_until).toBeTruthy();
+    expect(bead?.metadata?.["defer_reason"]).toBe("after the demo");
+
+    // It left the count and the ready rows, and sits under Deferred · 1, with its date and reason.
+    await expect(tabButton(page, /^Design/).locator(".n")).toHaveText("0");
+    const header = list.getByRole("button", { name: "Deferred · 1" });
+    await expect(header).toBeVisible();
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(list.locator(`[data-row="${id}"]`)).toHaveCount(0);
+    await header.click();
+    const deferred = list.locator(`[data-section="deferred"] [data-row="${id}"]`);
+    await expect(deferred.locator("[data-deferred]")).toHaveText(/^deferred · [A-Z][a-z]{2} \d{1,2}/);
+    await expect(deferred).toContainText("Deferred: after the demo");
+
+    // Undefer on the row: back among the ready rows, counted again.
+    const undo = writeResponse(page, "POST", id, "/undefer");
+    await list.getByRole("button", { name: `Undefer ${id}` }).click();
+    expect((await undo).status()).toBe(200);
+    expect(tracker.show(id).status).toBe("open");
+    await expect(tabButton(page, /^Design/).locator(".n")).toHaveText("1");
+    await expect(list.getByRole("button", { name: /^Deferred · / })).toHaveCount(0);
+    await expect(list.locator(`[data-row="${id}"]`)).toBeVisible();
+    await expect(list.locator(`[data-row="${id}"] [data-deferred]`)).toHaveCount(0);
+  });
+
+  test("Defer: with no date it is deferred until undeferred, and the toast's Undo puts it back", async ({ page, rw, tracker }) => {
+    test.setTimeout(90_000);
+    const { deskDesignReady: id } = tracker.ids;
+    await page.goto(`${rw.base}/desk?tab=design&id=${id}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", id);
+    const writes = collectWrites(page);
+
+    await pane.getByRole("button", { name: "Defer", exact: true }).click();
+    const post = writeResponse(page, "POST", id, "/defer");
+    await pane.getByRole("form", { name: "Defer" }).getByRole("button", { name: "Defer", exact: true }).click();
+    const response = await post;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON()).toEqual({}); // no date, no reason
+    expect(tracker.show(id).status).toBe("deferred");
+    expect(writes.filter((w) => !w.includes("/defer"))).toEqual([]);
+
+    // The success toast offers Undo, which undefers it.
+    await expect(toastArea(page)).toContainText(`Deferred ${id}`);
+    const undo = writeResponse(page, "POST", id, "/undefer");
+    await toastArea(page).getByRole("button", { name: "Undo" }).click();
+    expect((await undo).status()).toBe(200);
+    expect(tracker.show(id).status).toBe("open");
+    await expect(tabButton(page, /^Design/).locator(".n")).toHaveText("1");
+  });
+
+  test("Defer: the bead page says it is deferred and offers Undefer", async ({ page, rw, tracker }) => {
+    test.setTimeout(90_000);
+    const { deskDesignReady: id } = tracker.ids;
+    // Deferred from outside bv (bd defer), the way an agent would: the page follows without a reload.
+    await page.goto(`${rw.base}/issues/${encodeURIComponent(id)}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Desk design with a mock");
+    tracker.bd("defer", id, "--reason", "waiting for art");
+    tracker.bd("update", id, "--set-metadata", "defer_reason=waiting for art");
+    tracker.export();
+    const notice = page.getByRole("status").filter({ hasText: "Deferred" });
+    await expect(notice).toContainText("Deferred: waiting for art.");
+    const undo = writeResponse(page, "POST", id, "/undefer");
+    await notice.getByRole("button", { name: "Undefer" }).click();
+    expect((await undo).status()).toBe(200);
+    expect(tracker.show(id).status).toBe("open");
+    await expect(page.getByRole("status").filter({ hasText: "Deferred" })).toHaveCount(0);
+  });
+
   // Last in the file: it makes a waiting playtest ready, which the Playtest tests above must not see.
   test("a bd link add of the awaited kind moves the row from Waiting to the ready rows without a reload", async ({ page, rw, tracker }) => {
     const { deskPlaytestWait } = tracker.ids;
@@ -628,6 +777,15 @@ test.describe("agent desk, read-only tracker", () => {
     await expect(page.locator(".pane")).toHaveAttribute("data-pane", ids.deskB);
     await expect(page.getByRole("button", { name: "Post answer" })).toBeDisabled();
     await expect(page.locator("div.notice")).toBeVisible();
+  });
+
+  test("the Defer button is disabled and says why", async ({ page, ro, tracker: { ids } }) => {
+    await ro.signIn(page);
+    await page.goto(`${ro.base}/desk?tab=decision&id=${ids.deskB}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskB);
+    await expect(pane.getByRole("button", { name: "Defer", exact: true })).toBeDisabled();
+    await expect(pane.getByRole("button", { name: "Defer", exact: true })).toHaveAttribute("title", /Read-only/);
   });
 
   test("the Approval buttons are disabled and the page says why", async ({ page, ro, tracker: { ids } }) => {

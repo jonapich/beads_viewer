@@ -12,6 +12,17 @@
     <div class="toast" data-kind={t.kind} role={t.kind === "danger" ? "alert" : undefined}>
       <span class="ic" aria-hidden="true">{icon[t.kind]}</span>
       <span class="tx">{t.text}</span>
+      {#if t.action}
+        {@const action = t.action}
+        <button
+          type="button"
+          class="act"
+          onclick={() => {
+            toasts.dismiss(t.id);
+            action.run();
+          }}>{action.label}</button
+        >
+      {/if}
       {#if t.kind === "danger"}
         <button type="button" class="x" aria-label="Dismiss" onclick={() => toasts.dismiss(t.id)}>✕</button>
       {/if}
@@ -68,6 +79,19 @@
     min-width: 0;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
+  }
+  .act {
+    flex: none;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .act:hover {
+    text-decoration: underline;
   }
   .x {
     flex: none;

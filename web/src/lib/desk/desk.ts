@@ -83,8 +83,17 @@ export interface DeskRow {
   priority: number;
   /** A decision or design bead with something to judge. (A spec or playtest question is ready by default, so it says nothing.) */
   ready: boolean;
-  /** The agent owes the user something first, or the user answered and the agent has not acted yet. */
+  /**
+   * The agent owes the user something first, or the user answered and the agent has not acted yet.
+   * Never set together with `deferred`: a deferred question sits in the Deferred section whatever it waits on.
+   */
   waiting: boolean;
+  /** The user set the question aside (bd defer): it sits in the Deferred section, out of the counts, and Skip passes over it. */
+  deferred?: boolean;
+  /** For a deferred question set aside until a date: when it comes back (an RFC 3339 instant). */
+  deferUntil?: string;
+  /** For a deferred question: the reason the user gave. */
+  deferReason?: string;
   /** For a waiting question: what it waits for (the note). */
   waitingOn?: string;
   /** For a waiting question with a recorded wait: the link kind it waits for (wait.on: mock, capture, build, ...). */
@@ -115,7 +124,8 @@ export interface DeskGroup {
 
 /**
  * The rows of one question tab: the inbox items of that category, grouped by epic in the server's
- * order (waiting ones last, as the server sorts them). A group left empty is dropped.
+ * order (waiting ones, then deferred ones, last, as the server sorts them). A group left empty is
+ * dropped. A deferred item is neither ready nor waiting: the user set it aside.
  */
 export function questionGroups(resp: InboxResponse, category: QuestionTab): DeskGroup[] {
   return resp.groups
@@ -130,8 +140,11 @@ export function questionGroups(resp: InboxResponse, category: QuestionTab): Desk
             title: it.title,
             kind: category,
             priority: it.priority,
-            ready: it.ready_to_judge && (category === "decision" || category === "design"),
-            waiting: it.waiting,
+            ready: it.ready_to_judge && !it.deferred && (category === "decision" || category === "design"),
+            waiting: it.waiting && !it.deferred,
+            ...(it.deferred ? { deferred: true } : {}),
+            ...(it.deferred && it.defer_until ? { deferUntil: it.defer_until } : {}),
+            ...(it.deferred && it.defer_reason ? { deferReason: it.defer_reason } : {}),
             ...(it.waiting_on ? { waitingOn: it.waiting_on } : {}),
             ...(it.wait?.on ? { waitKind: it.wait.on } : {}),
             ...(it.wait?.at ? { waitAt: it.wait.at } : {}),
@@ -145,12 +158,12 @@ export function questionGroups(resp: InboxResponse, category: QuestionTab): Desk
     .filter((g) => g.rows.length > 0);
 }
 
-/** The items of each question category the user can act on now (waiting ones left out): the tab totals. */
+/** The items of each question category the user can act on now (waiting and deferred ones left out): the tab totals. */
 export function questionCounts(resp: InboxResponse): Record<QuestionTab, number> {
   const out: Record<QuestionTab, number> = { decision: 0, spec: 0, design: 0, playtest: 0 };
   for (const g of resp.groups) {
     for (const it of g.items) {
-      if (!it.waiting && (QUESTION_TABS as readonly string[]).includes(it.category)) out[it.category as QuestionTab]++;
+      if (!it.waiting && !it.deferred && (QUESTION_TABS as readonly string[]).includes(it.category)) out[it.category as QuestionTab]++;
     }
   }
   return out;
@@ -185,6 +198,9 @@ export function approvalGroups(resp: ApprovalResponse): DeskGroup[] {
       priority: it.priority,
       ready: false,
       waiting: false,
+      ...(it.deferred ? { deferred: true } : {}),
+      ...(it.deferred && it.defer_until ? { deferUntil: it.defer_until } : {}),
+      ...(it.deferred && it.defer_reason ? { deferReason: it.defer_reason } : {}),
       links: it.links?.length ?? 0,
       at: it.created_at,
       issueType: it.issue_type,
@@ -198,7 +214,7 @@ export function approvalGroups(resp: ApprovalResponse): DeskGroup[] {
 export const LINGER_MS = 2000;
 
 /** What happened to a row this visit: the user did it here, or it left the list without a write from this desk. */
-export type OutcomeKind = "answered" | "approved" | "disputed" | "rejected" | "elsewhere";
+export type OutcomeKind = "answered" | "approved" | "disputed" | "rejected" | "deferred" | "elsewhere";
 export interface Outcome {
   kind: OutcomeKind;
   /** For an answer: what was posted, as "(b) keep the cart". */
@@ -211,6 +227,7 @@ export const OUTCOME_LABEL: Record<OutcomeKind, string> = {
   approved: "Approved",
   disputed: "Disputed",
   rejected: "Rejected",
+  deferred: "Deferred",
   elsewhere: "Handled elsewhere",
 };
 
@@ -310,9 +327,12 @@ export function unhandledCount(groups: readonly DeskGroup[], outcomes: Outcomes)
   return flatRows(groups).filter((r) => !outcomes.has(r.id)).length;
 }
 
-/** Unhandled rows that are not waiting: what a tab's count shows (a waiting question is not work for the user yet). */
+/**
+ * Unhandled rows that are neither waiting nor deferred: what a tab's count shows (a waiting question
+ * is not work for the user yet, a deferred one is work the user put off).
+ */
 export function openCount(groups: readonly DeskGroup[], outcomes: Outcomes): number {
-  return flatRows(groups).filter((r) => !r.waiting && !outcomes.has(r.id)).length;
+  return flatRows(groups).filter((r) => sectionOf(r) === "ready" && !outcomes.has(r.id)).length;
 }
 
 /** Unhandled rows ready to judge, for a group header or the summary line. */
@@ -320,25 +340,41 @@ export function readyCount(rows: readonly DeskRow[], outcomes: Outcomes): number
   return rows.filter((r) => r.ready && !outcomes.has(r.id)).length;
 }
 
-/**
- * The rows a list tab splits into: the ready ones, then the waiting ones (a question the agent still
- * owes something for, or one the user answered). Both keep the epic grouping and the order of
- * `groups`; a group with no row on one side is left out of that side.
- */
-export function splitWaiting(groups: readonly DeskGroup[]): { ready: DeskGroup[]; waiting: DeskGroup[] } {
-  const side = (waiting: boolean): DeskGroup[] =>
-    groups.map((g) => ({ ...g, rows: g.rows.filter((r) => r.waiting === waiting) })).filter((g) => g.rows.length > 0);
-  return { ready: side(false), waiting: side(true) };
+/** The part of a list tab a row is in: the main list, or one of the collapsed sections under it. */
+export type Section = "ready" | "waiting" | "deferred";
+
+/** The section of a row: deferred beats waiting (the user set the question aside whatever it waits on). */
+export function sectionOf(row: Pick<DeskRow, "waiting" | "deferred">): Section {
+  return row.deferred ? "deferred" : row.waiting ? "waiting" : "ready";
 }
 
 /**
- * The rows a move walks: the ready ones, or the waiting ones when the move starts from a waiting
- * row, so Skip and the move after an answer stay on their side of the Waiting header.
+ * The rows a list tab splits into: the ready ones, then the waiting ones (a question the agent still
+ * owes something for, or one the user answered), then the deferred ones (set aside by the user). All
+ * keep the epic grouping and the order of `groups`; a group with no row in a section is left out of it.
+ */
+export function splitSections(groups: readonly DeskGroup[]): Record<Section, DeskGroup[]> {
+  const side = (section: Section): DeskGroup[] =>
+    groups.map((g) => ({ ...g, rows: g.rows.filter((r) => sectionOf(r) === section) })).filter((g) => g.rows.length > 0);
+  return { ready: side("ready"), waiting: side("waiting"), deferred: side("deferred") };
+}
+
+/** The ready and the waiting rows of splitSections (a deferred row is in neither). */
+export function splitWaiting(groups: readonly DeskGroup[]): { ready: DeskGroup[]; waiting: DeskGroup[] } {
+  const { ready, waiting } = splitSections(groups);
+  return { ready, waiting };
+}
+
+/**
+ * The rows a move walks: the rows of the section the move starts from (the ready ones when it starts
+ * from no row or from one that is not listed), so Skip and the move after an answer stay on their side
+ * of the Waiting and Deferred headers.
  */
 function walkRows(groups: readonly DeskGroup[], current: string | null): DeskRow[] {
   const rows = flatRows(groups);
-  const waiting = current !== null && rows.find((r) => r.id === current)?.waiting === true;
-  return rows.filter((r) => r.waiting === waiting);
+  const from = current === null ? undefined : rows.find((r) => r.id === current);
+  const section: Section = from ? sectionOf(from) : "ready";
+  return rows.filter((r) => sectionOf(r) === section);
 }
 
 /** The first ready row not handled yet, or null. */
@@ -373,8 +409,8 @@ export interface Selection {
 /**
  * The selected row for ?id=: the one named when listed; one that is not listed stays named and
  * is flagged as vanished (the pane says so and offers the next item); with none named, the
- * first ready row not handled, else the first ready row (a tab with nothing but waiting rows
- * selects none: they sit under a collapsed header).
+ * first ready row not handled, else the first ready row (a tab with nothing but waiting or deferred
+ * rows selects none: they sit under a collapsed header).
  */
 export function selectionFor(groups: readonly DeskGroup[], outcomes: Outcomes, wanted: string | null): Selection {
   const rows = flatRows(groups);

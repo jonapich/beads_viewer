@@ -3,9 +3,14 @@
   import { KIND_LABEL, isLongText, isQuestionTab, isWebUrl, judgeLink, waitNotice, type DeskTab, type Outcome, type RowKind } from "../../lib/desk/desk";
   import type { IssueActions } from "../../lib/issues/actions.svelte";
   import { actionTarget, linkHost } from "../../lib/issues/detail";
+  import type { DeferRequest } from "../../lib/api/types";
+  import { deferNotice as deferNoticeOf, deferPillOf, deferReasonOf } from "../../lib/issues/deferred";
   import { awaitsSignoff, canAnswer } from "../../lib/issues/model";
+  import { READ_ONLY_TITLE } from "../../lib/issues/writes";
   import CopyId from "../CopyId.svelte";
   import CopyValue from "../CopyValue.svelte";
+  import DeferredPill from "../issues/DeferredPill.svelte";
+  import DeferForm from "./DeferForm.svelte";
   import IdLink from "../IdLink.svelte";
   import ApprovalCard from "../detail/ApprovalCard.svelte";
   import CommentItem from "../detail/CommentItem.svelte";
@@ -39,7 +44,7 @@
     notSaved: string | null;
     now: number;
     /** A card write started: the view moves the selection on once it landed. */
-    onwrite: (write: Promise<boolean>, kind: "answered" | "approved" | "disputed" | "rejected") => void;
+    onwrite: (write: Promise<boolean>, kind: "answered" | "approved" | "disputed" | "rejected" | "deferred") => void;
     /** Select the next row not handled yet: the Skip of every list tab, and "Next item" on a row that left. */
     onnext: () => void;
     onretry: () => void;
@@ -65,6 +70,20 @@
   // on a question tab the tab is the fallback.
   const kind = $derived<RowKind>(tab === "signoff" || tab === "approval" ? tab : (rowKind ?? (isQuestionTab(tab) ? tab : "decision")));
   const kindLabel = $derived(KIND_LABEL[kind]);
+
+  // Deferring: every question tab and the Approval tab can set an open bead aside; a bead that already is
+  // offers Undefer instead (it sits in the list's Deferred section).
+  const deferPill = $derived(detail ? deferPillOf(detail, now) : null);
+  const deferrable = $derived(!!detail && (isQuestionTab(tab) || tab === "approval") && detail.status !== "closed");
+  const deferReason = $derived(detail ? deferReasonOf(detail) : "");
+  const deferNotice = $derived(detail ? deferNoticeOf(detail, now) : "");
+  const busy = $derived(detail ? actions.isBusy(detail.id) : false);
+
+  function defer(req: DeferRequest): void {
+    if (!detail) return;
+    // IssueActions marks the issue busy before its first await; the view takes it from there.
+    onwrite(actions.defer(detail.id, req), "deferred");
+  }
 
   let descOpen = $state<Record<string, boolean>>({});
   let commentOpen = $state<Record<string, boolean>>({});
@@ -96,10 +115,21 @@
   {:else}
     <div class="head">
       <span class="kt" data-kind={kind}>{kindLabel}</span>
+      {#if deferPill}<DeferredPill text={deferPill} reason={deferReason} />{/if}
       <IdLink id={detail.id} />
       <CopyId id={detail.id} />
       <span class="sp"></span>
       {#if !outcome}
+        {#if deferrable && !deferPill}
+          <button
+            type="button"
+            class="btn ghost"
+            aria-expanded={actions.deferOpen === detail.id}
+            disabled={readOnly}
+            title={readOnly ? READ_ONLY_TITLE : "Put it off: it moves to the Deferred section"}
+            onclick={() => (actions.deferOpen === detail.id ? actions.closeDefer() : actions.openDefer(detail.id))}>Defer</button
+          >
+        {/if}
         <!-- Skip writes nothing: it only moves the selection on (every list tab has it). -->
         <button type="button" class="btn ghost" onclick={onnext}>Skip</button>
       {/if}
@@ -113,6 +143,12 @@
 
     {#if notSaved}
       <Notice tone="danger" text="Not saved: {notSaved}" />
+    {/if}
+
+    {#if !outcome && deferrable && deferPill}
+      <Notice tone="info" text={deferNotice} action={readOnly || busy ? undefined : { label: "Undefer", run: () => void actions.undefer(detail.id) }} />
+    {:else if !outcome && deferrable && actions.deferOpen === detail.id}
+      <DeferForm {now} {busy} onsubmit={defer} oncancel={() => actions.closeDefer()} />
     {/if}
 
     {#if gone}
