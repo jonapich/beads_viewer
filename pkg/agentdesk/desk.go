@@ -20,12 +20,39 @@ import (
 
 // Labels that put a bead in the user's inbox.
 const (
-	LabelNeedsDecision = "needs-decision"
-	LabelNeedsDesign   = "needs-design"
+	LabelNeedsDecision = "needs-decision" // answerable from the text
+	LabelNeedsSpec     = "needs-spec"     // the feature itself must be defined first
+	LabelNeedsDesign   = "needs-design"   // the user must look at a mock or captures
+	LabelNeedsPlaytest = "needs-playtest" // the user must play a build
 )
 
-// AwaitingLabels is the default awaiting_user.labels set, in display order.
-var AwaitingLabels = []string{LabelNeedsDecision, LabelNeedsDesign}
+// AwaitingLabels is the default awaiting_user.labels set, in display order
+// (bd's defaultAwaitingUserLabels, beads/cmd/bd/agent_surface.go).
+var AwaitingLabels = []string{LabelNeedsDecision, LabelNeedsSpec, LabelNeedsDesign, LabelNeedsPlaytest}
+
+// Question categories: one per awaiting label, in the order of the desk's tabs.
+const (
+	CategoryDecision = "decision"
+	CategorySpec     = "spec"
+	CategoryDesign   = "design"
+	CategoryPlaytest = "playtest"
+)
+
+// CategoryOf maps an awaiting label to its category, "" for a label that is
+// none of the four (a custom awaiting_user.labels entry).
+func CategoryOf(label string) string {
+	switch label {
+	case LabelNeedsDecision:
+		return CategoryDecision
+	case LabelNeedsSpec:
+		return CategorySpec
+	case LabelNeedsDesign:
+		return CategoryDesign
+	case LabelNeedsPlaytest:
+		return CategoryPlaytest
+	}
+	return ""
+}
 
 // Stages is the PIPPONG stage order (bd config stage.values). Unknown stages
 // sort after these.

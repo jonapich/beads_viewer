@@ -180,12 +180,15 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 		}
 		removeLabel = d.Label
 		if req.option != "" {
-			i := slices.IndexFunc(d.Options, func(o agentdesk.Option) bool { return o.Key == req.option })
+			// Parsed again rather than read from d: an answered question's card
+			// hides the options, but it can still be answered with one.
+			options := agentdesk.ParseOptions(issue.Description)
+			i := slices.IndexFunc(options, func(o agentdesk.Option) bool { return o.Key == req.option })
 			if i < 0 {
 				writeError(w, http.StatusBadRequest, "bad_request", "option "+req.option+" is not one of the options of "+id)
 				return
 			}
-			req.text = agentdesk.DecisionComment(&d.Options[i], req.text)
+			req.text = agentdesk.DecisionComment(&options[i], req.text)
 		} else {
 			req.text = agentdesk.DecisionComment(nil, req.text)
 		}

@@ -195,18 +195,35 @@ func robotInboxSchema() map[string]interface{} {
 		},
 		"required": []string{"key", "text"},
 	}
+	wait := map[string]interface{}{
+		"type": "object",
+		"properties": map[string]interface{}{
+			"on": schemaStr(), "note": schemaStr(), "at": schemaTime(), "by": schemaStr(),
+		},
+		"required": []string{"on"},
+	}
+	answer := map[string]interface{}{
+		"type": "object",
+		"properties": map[string]interface{}{
+			"text": schemaStr(), "by": schemaStr(), "at": schemaTime(),
+		},
+		"required": []string{"text", "at"},
+	}
 	item := map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
 			"id": schemaStr(), "title": schemaStr(), "label": schemaStr(),
+			"category":        schemaStr(),
 			"awaiting_labels": schemaArrayOf(schemaStr()),
 			"priority":        schemaInt(), "status": schemaStr(), "epic": schemaStr(),
-			"ready_to_judge": schemaBool(), "waiting_on": schemaStr(),
+			"ready_to_judge": schemaBool(), "waiting": schemaBool(), "waiting_on": schemaStr(),
+			"wait":       wait,
+			"answer":     answer,
 			"links":      schemaArrayOf(link),
 			"options":    schemaArrayOf(option),
 			"updated_at": schemaTime(),
 		},
-		"required": []string{"id", "title", "label", "awaiting_labels", "priority", "status", "ready_to_judge", "updated_at"},
+		"required": []string{"id", "title", "label", "category", "awaiting_labels", "priority", "status", "ready_to_judge", "waiting", "updated_at"},
 	}
 	group := map[string]interface{}{
 		"type": "object",
@@ -219,12 +236,12 @@ func robotInboxSchema() map[string]interface{} {
 	return map[string]interface{}{
 		"$schema":     "https://json-schema.org/draft/2020-12/schema",
 		"title":       "Robot Inbox Output",
-		"description": "Beads awaiting the user (open + needs-decision/needs-design), grouped by epic",
+		"description": "Beads awaiting the user (open + needs-decision/needs-spec/needs-design/needs-playtest), grouped by epic",
 		"type":        "object",
 		"properties": agentdeskEnvelopeProps(map[string]interface{}{
-			"total": schemaInt(), "ready_to_judge": schemaInt(), "groups": schemaArrayOf(group),
+			"total": schemaInt(), "ready_to_judge": schemaInt(), "waiting": schemaInt(), "groups": schemaArrayOf(group),
 		}),
-		"required": []string{"generated_at", "data_hash", "total", "ready_to_judge", "groups"},
+		"required": []string{"generated_at", "data_hash", "total", "ready_to_judge", "waiting", "groups"},
 	}
 }
 

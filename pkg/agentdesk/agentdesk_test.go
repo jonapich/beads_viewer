@@ -254,16 +254,21 @@ func TestBuildInbox(t *testing.T) {
 	for _, it := range g.Items {
 		ids = append(ids, it.ID)
 	}
-	if !reflect.DeepEqual(ids, []string{"e.2", "e.3", "e.1"}) {
+	// Beads that are not waiting come first (ready, then the decision, which is
+	// never waiting), then the waiting design bead.
+	if !reflect.DeepEqual(ids, []string{"e.2", "e.1", "e.3"}) {
 		t.Fatalf("order: %v", ids)
 	}
-	if !g.Items[0].ReadyToJudge || g.Items[0].LinkCount() != 1 || g.Items[0].WaitingOn != "" {
+	if !g.Items[0].ReadyToJudge || g.Items[0].LinkCount() != 1 || g.Items[0].WaitingOn != "" || g.Items[0].Waiting {
 		t.Fatalf("ready item: %+v", g.Items[0])
 	}
-	if g.Items[1].WaitingOn != "poet direction, then an fx-coder HTML slider mock" {
-		t.Fatalf("waiting on: %q", g.Items[1].WaitingOn)
+	if g.Items[2].WaitingOn != "poet direction, then an fx-coder HTML slider mock" || !g.Items[2].Waiting {
+		t.Fatalf("waiting on: %q", g.Items[2].WaitingOn)
 	}
-	if opts := g.Items[2].Options; len(opts) != 2 || Recommended(opts) != 1 {
+	if in.Waiting != 1 {
+		t.Fatalf("inbox waiting = %d, want 1", in.Waiting)
+	}
+	if opts := g.Items[1].Options; len(opts) != 2 || Recommended(opts) != 1 {
 		t.Fatalf("options: %+v", opts)
 	}
 	loose := in.Groups[1]

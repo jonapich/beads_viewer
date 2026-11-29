@@ -348,12 +348,15 @@ func TestMetaDeskCounts(t *testing.T) {
 	// The wire names the nav badge reads.
 	rec := do(h, http.MethodGet, "/api/v1/meta", withSession())
 	var raw struct {
-		Counts map[string]int `json:"counts"`
+		Counts map[string]any `json:"counts"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
-	if raw.Counts["awaiting"] != 3 || raw.Counts["signoff_pending"] != 2 {
+	if raw.Counts["awaiting"] != 3.0 || raw.Counts["signoff_pending"] != 2.0 {
 		t.Fatalf("raw counts = %v", raw.Counts)
+	}
+	if _, ok := raw.Counts["questions"].(map[string]any); !ok {
+		t.Fatalf("raw counts have no questions object: %v", raw.Counts)
 	}
 }

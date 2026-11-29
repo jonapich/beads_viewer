@@ -96,7 +96,13 @@ func writeBase() []model.Issue {
 
 func newWriteEnv(t *testing.T, mutateCfg func(*Config)) *writeEnv {
 	t.Helper()
-	env := &writeEnv{t: t, fw: &fakeWriter{}, issues: writeBase()}
+	return newWriteEnvWith(t, writeBase(), mutateCfg)
+}
+
+// newWriteEnvWith is newWriteEnv over the given tracker issues.
+func newWriteEnvWith(t *testing.T, issues []model.Issue, mutateCfg func(*Config)) *writeEnv {
+	t.Helper()
+	env := &writeEnv{t: t, fw: &fakeWriter{}, issues: issues}
 	env.path = testutil.WriteBeadsFile(t, testutil.TempBeadsDir(t), env.issues)
 
 	ctx, cancel := context.WithCancel(context.Background())

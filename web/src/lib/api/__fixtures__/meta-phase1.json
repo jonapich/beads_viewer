@@ -12,6 +12,13 @@
     "blocked": 0,
     "closed": 1,
     "open": 11,
+    "questions": {
+      "decision": 1,
+      "design": 0,
+      "playtest": 0,
+      "spec": 0,
+      "waiting": 0
+    },
     "ready": 7,
     "signoff_pending": 1
   },

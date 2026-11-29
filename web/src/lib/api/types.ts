@@ -27,14 +27,43 @@ export interface MetaSource {
   project_dir: string;
 }
 
+/** pkg/agentdesk QuestionCounts: open awaiting beads that are not waiting, per category, and the waiting ones. */
+export interface QuestionCounts {
+  decision: number;
+  spec: number;
+  design: number;
+  playtest: number;
+  waiting: number;
+}
+
+/** What a question bead waits on the agent for (pkg/agentdesk Wait; metadata wait, wait_note, wait_at, wait_by). */
+export interface Wait {
+  /** The link kind awaited: mock, capture, build, ... */
+  on: string;
+  note?: string;
+  /** RFC 3339 */
+  at?: string;
+  by?: string;
+}
+
+/** The user's answer on a question that still has its awaiting label (pkg/agentdesk Answer). */
+export interface QuestionAnswer {
+  text: string;
+  by?: string;
+  /** RFC 3339 */
+  at: string;
+}
+
 /** The snapshot's status counts (pkg/api/dto.go MetaCounts). */
 export interface MetaCounts {
   open: number;
   ready: number;
   blocked: number;
   closed: number;
-  /** Open beads awaiting the user (needs-decision / needs-design): GET /api/v1/inbox total. Drives the nav badge. */
+  /** Open beads awaiting the user (any awaiting label, waiting ones included): GET /api/v1/inbox total. */
   awaiting: number;
+  /** `awaiting` split by tab: what the user can act on now, per category, and the waiting rest. Their sum is `awaiting`. */
+  questions: QuestionCounts;
   /** Closed beads pending sign-off: GET /api/v1/signoff total. Drives the nav badge. */
   signoff_pending: number;
   /** Open beads waiting for the user's approval (needs-approval): GET /api/v1/approval total. Drives the nav badge. */
@@ -328,17 +357,25 @@ export interface ApprovalRecord {
 export interface InboxItem {
   id: string;
   title: string;
-  /** "needs-decision" | "needs-design": the first awaiting label that applies. */
+  /** "needs-decision" | "needs-spec" | "needs-design" | "needs-playtest": the first awaiting label that applies. */
   label: string;
+  /** "decision" | "spec" | "design" | "playtest": the category of `label`. */
+  category: string;
   awaiting_labels: string[];
   priority: number;
   status: string;
   /** Epic id; absent for beads with no epic. */
   epic?: string;
-  /** A design bead with a mock or artifact link to judge. */
+  /** The user can act on it now: a design bead with something to judge, or a spec or playtest bead. */
   ready_to_judge: boolean;
-  /** For a design bead not ready to judge: the artifact it waits for. */
+  /** The agent owes the user something first, or the user answered and the agent has not acted yet. */
+  waiting: boolean;
+  /** For a waiting bead: what it waits for (the wait note, else "a <kind>"). */
   waiting_on?: string;
+  /** The recorded wait (metadata), when one is set. */
+  wait?: Wait;
+  /** The user's answer, when that is why the bead is waiting (options are then omitted). */
+  answer?: QuestionAnswer;
   links?: Link[];
   options?: DecisionOption[];
   /** RFC 3339 */
@@ -358,6 +395,8 @@ export interface InboxResponse {
   /** Equals meta.counts.awaiting. */
   total: number;
   ready_to_judge: number;
+  /** Items that are waiting (`total` includes them). */
+  waiting: number;
   groups: InboxGroup[];
 }
 
@@ -504,14 +543,22 @@ export interface DetailGraph {
   critical_path_score: number;
 }
 
-/** The "Needs your decision" card data (open bead labelled needs-decision/needs-design). */
+/** The "Needs your decision" card data (open bead with an awaiting label). Same readiness as the inbox item. */
 export interface DecisionInfo {
   /** The awaiting label an answer removes. */
   label: string;
-  /** A mock or artifact link is attached. */
+  /** "decision" | "spec" | "design" | "playtest" */
+  category: string;
+  /** The user can act on it now. */
   ready_to_judge: boolean;
-  /** For needs-design: the artifact still missing. */
+  /** The agent owes the user something first, or the user answered and the agent has not acted yet. */
+  waiting: boolean;
+  /** For a waiting bead: what it waits for. */
   waiting_on?: string;
+  /** The recorded wait (metadata), when one is set. */
+  wait?: Wait;
+  /** The user's answer, when that is why the bead is waiting (options are then empty). */
+  answer?: QuestionAnswer;
   /** The description's "Question: ...?" sentence; absent when it has none (fall back to the title). */
   question?: string;
   /** Empty when the description offers none: an answer then needs free text. */

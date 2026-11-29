@@ -82,8 +82,8 @@ type MetaCounts struct {
 	Ready   int `json:"ready"`
 	Blocked int `json:"blocked"`
 	Closed  int `json:"closed"`
-	// Awaiting is the open beads awaiting the user (needs-decision or
-	// needs-design): GET /api/v1/inbox's total. SignoffPending is the closed
+	// Awaiting is the open beads awaiting the user (any agentdesk.AwaitingLabels
+	// label, waiting ones included): GET /api/v1/inbox's total. SignoffPending is the closed
 	// beads pending sign-off: GET /api/v1/signoff's total. Both come from
 	// agentdesk.BadgeCounts, like the TUI footer, and drive the nav badge.
 	Awaiting       int `json:"awaiting"`
@@ -92,6 +92,10 @@ type MetaCounts struct {
 	// needs-approval gate): GET /api/v1/approval's total, from
 	// agentdesk.ApprovalCount.
 	ApprovalPending int `json:"approval_pending"`
+	// Questions splits Awaiting by tab: the questions the user can act on now
+	// (decision, spec, design, playtest) and the waiting ones. Their sum equals
+	// Awaiting; agentdesk.QuestionCountsOf.
+	Questions agentdesk.QuestionCounts `json:"questions"`
 }
 
 // MetaCaps tells the client what the server can do.
@@ -251,15 +255,24 @@ type DetailGraph struct {
 }
 
 // DecisionInfo is the data behind the "Needs your decision" card of an open bead
-// labelled needs-decision or needs-design (the agent-desk inbox rules).
+// carrying an awaiting label (the agent-desk inbox rules: agentdesk.ReadinessOf
+// gives both the same readiness).
 type DecisionInfo struct {
-	// Label is the awaiting label an answer removes: needs-decision when
-	// present, else needs-design.
+	// Label is the awaiting label an answer removes: the first of
+	// agentdesk.AwaitingLabels the bead carries.
 	Label string `json:"label"`
-	// ReadyToJudge is true when a mock or artifact link is attached.
+	// Category is decision, spec, design or playtest: agentdesk.CategoryOf(Label).
+	Category string `json:"category"`
+	// ReadyToJudge is true when the user can act on the question now.
 	ReadyToJudge bool `json:"ready_to_judge"`
-	// WaitingOn names the artifact a needs-design bead still lacks.
+	// Waiting is true when the agent owes the user something first, or the
+	// user's answer is not acted on yet; WaitingOn says what.
+	Waiting   bool   `json:"waiting"`
 	WaitingOn string `json:"waiting_on,omitempty"`
+	// Wait is the recorded wait (metadata wait), when one is set.
+	Wait *agentdesk.Wait `json:"wait,omitempty"`
+	// Answer is the user's answer when that is why the question is waiting.
+	Answer *agentdesk.Answer `json:"answer,omitempty"`
 	// Question is the description's "Question: ...?" sentence; absent when it
 	// has none (the client falls back to the title).
 	Question string `json:"question,omitempty"`

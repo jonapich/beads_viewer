@@ -9136,8 +9136,8 @@ func robotCommandDocs() map[string]robotCommandDoc {
 		},
 		"robot-inbox": {
 			Flag:        "--robot-inbox",
-			Description: "Beads awaiting the user (open + needs-decision/needs-design), grouped by epic with links, options and waiting_on.",
-			KeyFields:   []string{"total", "ready_to_judge", "groups", "groups[].epic", "groups[].items", "groups[].items[].options", "groups[].items[].waiting_on"},
+			Description: "Beads awaiting the user (open + needs-decision/needs-spec/needs-design/needs-playtest), grouped by epic with category, links, options, waiting and waiting_on.",
+			KeyFields:   []string{"total", "ready_to_judge", "waiting", "groups", "groups[].epic", "groups[].items", "groups[].items[].category", "groups[].items[].options", "groups[].items[].waiting", "groups[].items[].wait", "groups[].items[].waiting_on"},
 			NeedsIssues: true,
 		},
 		"robot-pipeline": {

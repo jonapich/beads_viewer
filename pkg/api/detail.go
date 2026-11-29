@@ -255,8 +255,8 @@ func graphOf(stats *analysis.GraphStats, id string) *DetailGraph {
 }
 
 // decisionOf is the "Needs your decision" data, from the same rules as the
-// agent-desk inbox (agentdesk.BuildInbox): an open bead labelled needs-decision
-// or needs-design.
+// agent-desk inbox (agentdesk.BuildInbox, via agentdesk.ReadinessOf): an open
+// bead carrying one of agentdesk.AwaitingLabels.
 func decisionOf(issue *model.Issue) *DecisionInfo {
 	if closedLike(issue.Status) {
 		return nil
@@ -271,22 +271,24 @@ func decisionOf(issue *model.Issue) *DecisionInfo {
 	if label == "" {
 		return nil
 	}
+	category := agentdesk.CategoryOf(label)
+	rd := agentdesk.ReadinessOf(*issue, category, agentdesk.Links(*issue))
 	info := &DecisionInfo{
-		Label:    label,
-		Question: agentdesk.Question(issue.Description),
-		Options:  agentdesk.ParseOptions(issue.Description),
+		Label:        label,
+		Category:     category,
+		ReadyToJudge: rd.Ready,
+		Waiting:      rd.Waiting,
+		WaitingOn:    rd.WaitingOn,
+		Wait:         rd.Wait,
+		Answer:       rd.Answer,
+		Question:     agentdesk.Question(issue.Description),
+		Options:      []agentdesk.Option{},
 	}
-	if info.Options == nil {
-		info.Options = []agentdesk.Option{}
-	}
-	for _, link := range agentdesk.Links(*issue) {
-		if link.Judgeable() {
-			info.ReadyToJudge = true
-			break
+	// An answered question shows the answer, not the options again.
+	if rd.Answer == nil {
+		if opts := agentdesk.ParseOptions(issue.Description); opts != nil {
+			info.Options = opts
 		}
-	}
-	if slices.Contains(issue.Labels, agentdesk.LabelNeedsDesign) && !info.ReadyToJudge {
-		info.WaitingOn = agentdesk.WaitingOn(issue.Description)
 	}
 	return info
 }

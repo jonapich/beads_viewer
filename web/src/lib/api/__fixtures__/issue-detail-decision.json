@@ -30,6 +30,7 @@
   ],
   "created_at": "2026-03-01T10:00:00Z",
   "decision": {
+    "category": "decision",
     "label": "needs-decision",
     "options": [
       {
@@ -43,7 +44,8 @@
       }
     ],
     "question": "Which provider should we use?",
-    "ready_to_judge": false
+    "ready_to_judge": false,
+    "waiting": false
   },
   "description": "Question: Which provider should we use?\n\nOptions:\n(a, recommended) Stripe: lowest effort\n(b) Adyen: better EU rates",
   "graph": {

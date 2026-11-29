@@ -12,18 +12,25 @@ import (
 
 // InboxItem is one bead awaiting the user.
 type InboxItem struct {
-	ID           string    `json:"id"`
-	Title        string    `json:"title"`
-	Label        string    `json:"label"` // needs-decision or needs-design (the first that applies)
-	Labels       []string  `json:"awaiting_labels"`
-	Priority     int       `json:"priority"`
-	Status       string    `json:"status"`
-	Epic         string    `json:"epic,omitempty"`
-	ReadyToJudge bool      `json:"ready_to_judge"`
-	WaitingOn    string    `json:"waiting_on,omitempty"`
-	Links        []Link    `json:"links,omitempty"`
-	Options      []Option  `json:"options,omitempty"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID           string   `json:"id"`
+	Title        string   `json:"title"`
+	Label        string   `json:"label"`    // the first awaiting label that applies
+	Category     string   `json:"category"` // decision, spec, design or playtest: CategoryOf(Label)
+	Labels       []string `json:"awaiting_labels"`
+	Priority     int      `json:"priority"`
+	Status       string   `json:"status"`
+	Epic         string   `json:"epic,omitempty"`
+	ReadyToJudge bool     `json:"ready_to_judge"`
+	// Waiting: the agent owes the user something, or the user has answered and
+	// the agent has not acted yet. WaitingOn says what; Wait is the recorded
+	// wait, Answer the user's answer when that is the reason.
+	Waiting   bool      `json:"waiting"`
+	WaitingOn string    `json:"waiting_on,omitempty"`
+	Wait      *Wait     `json:"wait,omitempty"`
+	Answer    *Answer   `json:"answer,omitempty"`
+	Links     []Link    `json:"links,omitempty"`
+	Options   []Option  `json:"options,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // LinkCount is the number of links on the bead.
@@ -51,9 +58,11 @@ type InboxGroup struct {
 
 // Inbox is every bead awaiting the user, grouped by epic.
 type Inbox struct {
-	Total  int          `json:"total"`
-	Ready  int          `json:"ready_to_judge"`
-	Groups []InboxGroup `json:"groups"`
+	Total int `json:"total"`
+	Ready int `json:"ready_to_judge"`
+	// Waiting is the number of waiting items (Total includes them).
+	Waiting int          `json:"waiting"`
+	Groups  []InboxGroup `json:"groups"`
 }
 
 // Items returns the inbox items in display order.
@@ -66,9 +75,9 @@ func (in Inbox) Items() []InboxItem {
 }
 
 // BuildInbox collects the open beads labelled with any of labels (nil means
-// AwaitingLabels), grouped by epic. Within a group, beads ready to judge come
-// first, then by priority, then by ID. Groups with ready beads come first,
-// then larger groups; the no-epic group comes last.
+// AwaitingLabels), grouped by epic. Within a group, beads that are not waiting
+// come first, then beads ready to judge, then by priority, then by ID. Groups
+// with ready beads come first, then larger groups; the no-epic group comes last.
 func BuildInbox(issues []model.Issue, labels []string) Inbox {
 	if len(labels) == 0 {
 		labels = AwaitingLabels
@@ -94,18 +103,16 @@ func BuildInbox(issues []model.Issue, labels []string) Inbox {
 			ID: issue.ID, Title: issue.Title, Label: awaiting[0], Labels: awaiting,
 			Priority: issue.Priority, Status: string(issue.Status),
 			Epic: epics.EpicOf(issue.ID), Links: Links(*issue), UpdatedAt: issue.UpdatedAt,
+			Category: CategoryOf(awaiting[0]),
 		}
-		for _, l := range item.Links {
-			if l.Judgeable() {
-				item.ReadyToJudge = true
-				break
-			}
+		rd := ReadinessOf(*issue, item.Category, item.Links)
+		item.ReadyToJudge, item.Waiting, item.WaitingOn = rd.Ready, rd.Waiting, rd.WaitingOn
+		item.Wait, item.Answer = rd.Wait, rd.Answer
+		// Design beads offer options too once there is something to judge. An
+		// answered question shows the answer instead of the options.
+		if rd.Answer == nil {
+			item.Options = ParseOptions(issue.Description)
 		}
-		if slices.Contains(awaiting, LabelNeedsDesign) && !item.ReadyToJudge {
-			item.WaitingOn = WaitingOn(issue.Description)
-		}
-		// Design beads offer options too once there is something to judge.
-		item.Options = ParseOptions(issue.Description)
 		g := groups[item.Epic]
 		if g == nil {
 			g = &InboxGroup{Epic: item.Epic, EpicTitle: epics.Title(item.Epic)}
@@ -116,11 +123,17 @@ func BuildInbox(issues []model.Issue, labels []string) Inbox {
 			g.Ready++
 			inbox.Ready++
 		}
+		if item.Waiting {
+			inbox.Waiting++
+		}
 		inbox.Total++
 	}
 	for _, g := range groups {
 		sort.SliceStable(g.Items, func(i, j int) bool {
 			a, b := g.Items[i], g.Items[j]
+			if a.Waiting != b.Waiting {
+				return !a.Waiting
+			}
 			if a.ReadyToJudge != b.ReadyToJudge {
 				return a.ReadyToJudge
 			}

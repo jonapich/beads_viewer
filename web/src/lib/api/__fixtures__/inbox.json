@@ -8,6 +8,7 @@
           "awaiting_labels": [
             "needs-design"
           ],
+          "category": "design",
           "epic": "fx-epic",
           "id": "fx-style",
           "label": "needs-design",
@@ -36,7 +37,8 @@
           "ready_to_judge": true,
           "status": "open",
           "title": "Pick the receipt style",
-          "updated_at": "2026-03-08T10:00:00Z"
+          "updated_at": "2026-03-08T10:00:00Z",
+          "waiting": false
         }
       ],
       "ready_to_judge": 1
@@ -48,6 +50,7 @@
           "awaiting_labels": [
             "needs-decision"
           ],
+          "category": "decision",
           "id": "fx-decide",
           "label": "needs-decision",
           "options": [
@@ -65,12 +68,14 @@
           "ready_to_judge": false,
           "status": "open",
           "title": "Pick a payment provider",
-          "updated_at": "2026-03-02T10:00:00Z"
+          "updated_at": "2026-03-02T10:00:00Z",
+          "waiting": false
         },
         {
           "awaiting_labels": [
             "needs-design"
           ],
+          "category": "design",
           "id": "fx-logo",
           "label": "needs-design",
           "priority": 3,
@@ -78,6 +83,7 @@
           "status": "open",
           "title": "Choose the logo direction",
           "updated_at": "2026-03-05T10:00:00Z",
+          "waiting": true,
           "waiting_on": "a poet direction, then an HTML mock"
         }
       ],
@@ -85,5 +91,6 @@
     }
   ],
   "ready_to_judge": 1,
-  "total": 3
+  "total": 3,
+  "waiting": 1
 }

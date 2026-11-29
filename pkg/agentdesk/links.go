@@ -16,10 +16,12 @@ const (
 )
 
 // Link kinds bv infers for comment URLs, next to bd's typed kinds
-// (mock, artifact, capture, commit, doc).
+// (mock, artifact, capture, build, commit, doc).
 const (
 	KindMock     = "mock"
 	KindArtifact = "artifact"
+	KindCapture  = "capture"
+	KindBuild    = "build"
 	KindCommit   = "commit"
 	KindURL      = "url"
 )
@@ -35,9 +37,9 @@ type Link struct {
 }
 
 // Judgeable reports whether the link is something the user can judge a
-// design question against (a mock or an artifact).
+// design question against (a mock, a capture or an artifact).
 func (l Link) Judgeable() bool {
-	return l.Kind == KindMock || l.Kind == KindArtifact
+	return l.Kind == KindMock || l.Kind == KindArtifact || l.Kind == KindCapture
 }
 
 var urlPattern = regexp.MustCompile(`https?://[^\s<>"'\x60]+`)
