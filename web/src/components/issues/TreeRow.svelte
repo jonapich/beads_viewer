@@ -4,7 +4,6 @@
   import { ago, triageText } from "../../lib/issues/present";
   import type { PeekSection } from "../../lib/issues/peek";
   import type { IssueRow } from "../../lib/issues/tree";
-  import AssigneeDot from "./AssigneeDot.svelte";
   import LabelChips from "./LabelChips.svelte";
   import PriorityPill from "./PriorityPill.svelte";
   import RowMenuButton from "./RowMenuButton.svelte";
@@ -49,6 +48,7 @@
   class="row"
   class:closed={item.status === "closed"}
   class:ctx={row.context}
+  class:alt={row.group % 2 === 1}
   class:sel={selected}
   class:flash
   class:narrow
@@ -85,7 +85,6 @@
       <button type="button" class="att" data-kind={attention === "Sign off" ? "sign" : "answer"} onclick={() => onpeek(item.id, attention === "Sign off" ? "signoff" : "answer")}>{attention}</button>
     {/if}
     <LabelChips labels={item.labels} />
-    <AssigneeDot assignee={item.assignee} />
     <PriorityPill priority={item.priority} {busy} expanded={popKind === "prio"} disabled={!writes} onpick={(el) => onprio(item.id, el)} />
     <span class="c-tri" class:dash={item.triage_score === undefined} title="Triage score">{triageText(item.triage_score)}</span>
     <span class="c-upd" title="Updated">{ago(item.updated_at, now)}</span>
@@ -102,6 +101,10 @@
     padding: 0 8px;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
     position: relative;
+  }
+  /* Every second top-level group is tinted; before hover and selection so they win (same specificity). */
+  .row.alt {
+    background: var(--bg-group);
   }
   .row:hover {
     background: var(--bg-hover);

@@ -21,7 +21,7 @@ describe("buildIndex", () => {
     const resp = mkResponse(
       [
         mkItem("e", { issue_type: "epic", labels: ["x"] }),
-        mkItem("a", { parent_id: "e", status: "closed", labels: ["x", "y"], assignee: "ada" }),
+        mkItem("a", { parent_id: "e", status: "closed", labels: ["x", "y"] }),
         mkItem("b", { parent_id: "e" }),
         mkItem("c", { parent_id: "gone" }),
       ],
@@ -33,7 +33,6 @@ describe("buildIndex", () => {
     expect(ix.childrenByParent.has("gone")).toBe(false);
     expect(Object.fromEntries(ix.facets.types)).toEqual({ epic: 1, task: 3 });
     expect(Object.fromEntries(ix.facets.labels)).toEqual({ x: 2, y: 1 });
-    expect(Object.fromEntries(ix.facets.assignees)).toEqual({ "": 3, ada: 1 });
   });
 
   it("falls back to a roots-only tree when the response has none", () => {

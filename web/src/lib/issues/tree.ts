@@ -14,6 +14,8 @@ export interface IssueRow {
   key: string;
   id: string;
   depth: number;
+  /** Which top-level group the row belongs to: 0 for the first root shown and its rows, 1 for the next. Odd groups get the alternate background. */
+  group: number;
   /** The edge kind of each step from the root, so edges.length === depth. */
   edges: EdgeKind[];
   /** The id of the parent row (the blocker when the last edge is "block"). */
@@ -34,6 +36,7 @@ export interface CycleRow {
   key: string;
   id: string;
   depth: number;
+  group: number;
   edges: EdgeKind[];
 }
 
@@ -302,6 +305,7 @@ export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boole
   interface Frame {
     id: string;
     depth: number;
+    group: number;
     path: EdgePath | null;
     hash: PathHash;
     kids: OrderedEdge[];
@@ -310,7 +314,7 @@ export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boole
   const stack: Frame[] = [];
 
   /** Emits the row for `id` and returns its frame when its kids are to be walked. */
-  const enter = (id: string, depth: number, path: EdgePath | null, hash: PathHash, viaId: string | null): Frame | null => {
+  const enter = (id: string, depth: number, group: number, path: EdgePath | null, hash: PathHash, viaId: string | null): Frame | null => {
     if (truncated || !a.byId.has(id)) return null;
     const inf = info(id);
     if (!inf.hasMatch) return null;
@@ -324,6 +328,7 @@ export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boole
       key: placementKey(id, hash, depth),
       id,
       depth,
+      group,
       get edges() {
         return edges();
       },
@@ -334,13 +339,16 @@ export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boole
       descCount: inf.descCount,
       attention: inf.attention,
     });
-    if (shown && expanded) return { id, depth, path, hash, kids, next: 0 };
+    if (shown && expanded) return { id, depth, group, path, hash, kids, next: 0 };
     onPath.delete(id);
     return null;
   };
 
+  // Each root shown starts the next group, so a group is a root and everything under it.
+  let group = 0;
   for (const id of order.roots()) {
-    const first = enter(id, 0, null, extendHash(ROOT_HASH, id), null);
+    const shownBefore = rows.length;
+    const first = enter(id, 0, group, null, extendHash(ROOT_HASH, id), null);
     if (first) stack.push(first);
     while (stack.length > 0) {
       const f = stack[stack.length - 1] as Frame;
@@ -360,16 +368,18 @@ export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boole
           key: `${placementKey(k.id, kHash, f.depth + 1)}#cycle`,
           id: k.id,
           depth: f.depth + 1,
+          group: f.group,
           get edges() {
             return edges();
           },
         });
       } else {
-        const child = enter(k.id, f.depth + 1, kPath, kHash, f.id);
+        const child = enter(k.id, f.depth + 1, f.group, kPath, kHash, f.id);
         if (child) stack.push(child);
       }
     }
     if (truncated) break;
+    if (rows.length > shownBefore) group++;
   }
   return { rows, truncated };
 }

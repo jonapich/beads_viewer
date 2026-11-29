@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, initials, percent, triageText } from "./present";
+import { ago, percent, triageText } from "./present";
 import { isNarrow, NARROW_W, ROW_H, rowHeight, windowRange } from "./rows";
 
 describe("windowRange", () => {
@@ -67,13 +67,6 @@ describe("present", () => {
     expect(ago("2026-03-08T12:00:00Z", now)).toBe("2d");
     expect(ago("2026-03-11T12:00:00Z", now)).toBe("1m");
     expect(ago("garbage", now)).toBe("");
-  });
-
-  it("derives initials", () => {
-    expect(initials("ada")).toBe("AD");
-    expect(initials("Ada Lovelace")).toBe("AL");
-    expect(initials("ada.lovelace")).toBe("AL");
-    expect(initials("x")).toBe("X");
   });
 
   it("computes progress percent, never 100 while something is open", () => {

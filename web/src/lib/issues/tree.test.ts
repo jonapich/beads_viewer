@@ -152,6 +152,30 @@ describe("placement and context rows", () => {
     expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
     expect((rows[0] as Extract<TreeRow, { kind: "issue" }>).descCount).toBe(2);
   });
+
+  it("numbers the top-level groups: a root and everything under it share a group", () => {
+    const resp = mkResponse(
+      [mkItem("e1"), mkItem("a", { parent_id: "e1" }), mkItem("e2"), mkItem("b", { parent_id: "e2" }), mkItem("e3"), mkItem("x", { blocked: true })],
+      ["e1", "e2", "e3"],
+      { e1: ["a"], e2: ["b", ["x", "block"]], e3: [["x", "block"]], a: [["x", "block"]] },
+    );
+    const { rows } = run(buildIndex(resp));
+    expect(rows.map((r) => `${r.kind === "cycle" ? "~" : ""}${r.id}:${r.group}`)).toEqual(["e1:0", "a:0", "x:0", "e2:1", "b:1", "x:1", "e3:2", "x:2"]);
+  });
+
+  it("does not count a root that is not shown, and keeps a collapsed root's group", () => {
+    const resp = mkResponse([mkItem("p1", { priority: 0 }), mkItem("p2", { priority: 2 }), mkItem("p3", { priority: 0 })], ["p1", "p2", "p3"]);
+    const hidden = run(buildIndex(resp), { filters: { ...defaultFilters(), priority: [0] } }).rows;
+    expect(hidden.map((r) => [r.id, r.group])).toEqual([["p1", 0], ["p3", 1]]);
+    const collapsed = run(buildIndex(resp), { expanded: new Set() }).rows;
+    expect(collapsed.map((r) => r.group)).toEqual([0, 1, 2]);
+  });
+
+  it("gives a cycle row the group of its root", () => {
+    const resp = mkResponse([mkItem("a0"), mkItem("p"), mkItem("q")], ["a0", "p"], { p: [["q", "block"]], q: [["p", "block"]] });
+    const cy = run(buildIndex(resp)).rows.find((r) => r.kind === "cycle");
+    expect(cy).toMatchObject({ id: "p", group: 1 });
+  });
 });
 
 describe("cycle guard", () => {

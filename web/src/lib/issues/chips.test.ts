@@ -11,17 +11,16 @@ describe("chipText", () => {
   });
 
   it("shows empty chips as off", () => {
-    for (const k of ["priority", "type", "label", "assignee"] as const) {
+    for (const k of ["priority", "type", "label"] as const) {
       expect(chipText(k, defaultFilters())).toEqual({ name: expect.any(String), value: "", on: false });
     }
   });
 
-  it("lists priorities sorted, types joined, labels as first +n, unassigned by name", () => {
+  it("lists priorities sorted, types joined, labels as first +n", () => {
     expect(chipText("priority", f({ priority: [1, 0] })).value).toBe("P0, P1");
     expect(chipText("type", f({ type: ["bug", "epic"] })).value).toBe("bug, epic");
     expect(chipText("label", f({ label: ["a"] })).value).toBe("a");
     expect(chipText("label", f({ label: ["a", "b", "c"] })).value).toBe("a +2");
-    expect(chipText("assignee", f({ assignee: ["", "ada"] })).value).toBe("Unassigned, ada");
   });
 });
 
@@ -29,7 +28,7 @@ describe("filters helpers", () => {
   it("shows Clear filters for any non-default filter", () => {
     expect(showClearFilters(defaultFilters())).toBe(false);
     expect(showClearFilters(f({ state: "all" }))).toBe(true);
-    expect(showClearFilters(f({ assignee: [""] }))).toBe(true);
+    expect(showClearFilters(f({ label: ["x"] }))).toBe(true);
   });
 
   it("toggles a value immutably", () => {
@@ -60,14 +59,5 @@ describe("facetOptions", () => {
   it("filters by the search text, case-insensitively", () => {
     expect(facetOptions(counts, [], "  TA").map((o) => o.value)).toEqual(["task"]);
     expect(facetOptions(counts, [], "zzz")).toEqual([]);
-  });
-
-  it("puts Unassigned first and matches it by its label", () => {
-    const m = new Map([
-      ["ada", 5],
-      ["", 1],
-    ]);
-    expect(facetOptions(m, [], "").map((o) => o.label)).toEqual(["Unassigned", "ada"]);
-    expect(facetOptions(m, [], "unass").map((o) => o.value)).toEqual([""]);
   });
 });

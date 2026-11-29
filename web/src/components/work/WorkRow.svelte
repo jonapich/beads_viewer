@@ -2,7 +2,6 @@
   import type { Snippet } from "svelte";
   import type { DisplayStatus } from "../../lib/issues/model";
   import { triageText } from "../../lib/issues/present";
-  import AssigneeDot from "../issues/AssigneeDot.svelte";
   import PriorityPill from "../issues/PriorityPill.svelte";
   import StatusGlyph from "../issues/StatusGlyph.svelte";
   import Tag from "./Tag.svelte";
@@ -13,7 +12,6 @@
     issue_type: string;
     status: DisplayStatus;
     priority: number;
-    assignee?: string | undefined;
     triage_score?: number | undefined;
     /** The row's issue is open in the drawer. */
     selected?: boolean;
@@ -34,7 +32,7 @@
     below?: Snippet;
   }
 
-  let { id, title, issue_type, status, priority, assignee, triage_score, selected = false, writes, busy, prioOpen, onpeek, onprio, lead, tags, below }: Props = $props();
+  let { id, title, issue_type, status, priority, triage_score, selected = false, writes, busy, prioOpen, onpeek, onprio, lead, tags, below }: Props = $props();
 </script>
 
 <div class="row" class:sel={selected} class:busy data-row data-id={id}>
@@ -49,7 +47,6 @@
     </span>
     {#if below}{@render below()}{/if}
   </span>
-  <AssigneeDot {assignee} />
   <PriorityPill {priority} {busy} expanded={prioOpen} disabled={!writes} onpick={(el) => onprio(id, el)} />
   <span class="c-tri" class:dash={triage_score === undefined} title="Triage score">{triageText(triage_score)}</span>
 </div>

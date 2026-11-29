@@ -12,8 +12,7 @@ export interface UrlState {
 
 /**
  * Serialises to the query string, omitting defaults. Repeated params rather
- * than comma lists, because labels may contain commas. `assignee=` (empty
- * value) means unassigned.
+ * than comma lists, because labels may contain commas.
  */
 export function toQuery(s: UrlState): URLSearchParams {
   const p = new URLSearchParams();
@@ -23,7 +22,6 @@ export function toQuery(s: UrlState): URLSearchParams {
   for (const n of [...s.filters.priority].sort((a, b) => a - b)) p.append("p", String(n));
   for (const t of s.filters.type) p.append("type", t);
   for (const l of s.filters.label) p.append("label", l);
-  for (const a of s.filters.assignee) p.append("assignee", a);
   if (s.sortPick !== null) p.set("sort", s.sortPick);
   if (s.modePick !== null) p.set("mode", s.modePick);
   if (s.peek) p.set("peek", s.peek);
@@ -45,7 +43,6 @@ export function fromQuery(p: URLSearchParams): UrlState {
   ].sort((a, b) => a - b);
   filters.type = [...new Set(p.getAll("type").filter((v) => v !== ""))];
   filters.label = [...new Set(p.getAll("label").filter((v) => v !== ""))];
-  filters.assignee = [...new Set(p.getAll("assignee"))];
 
   const sort = p.get("sort");
   const mode = p.get("mode");

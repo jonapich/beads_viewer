@@ -32,7 +32,6 @@
     issue_type={rec.type}
     status={recStatus(rec, now)}
     priority={rec.priority}
-    assignee={rec.assignee}
     triage_score={rec.score}
     {selected}
     {writes}

@@ -14,21 +14,18 @@
 
   let search = $state("");
 
-  const searchable = $derived(filterKey === "label" || filterKey === "assignee");
+  const searchable = $derived(filterKey === "label");
   const options = $derived(
     filterKey === "type"
       ? facetOptions(facets.types, filters.type, "")
       : filterKey === "label"
         ? facetOptions(facets.labels, filters.label, search)
-        : filterKey === "assignee"
-          ? facetOptions(facets.assignees, filters.assignee, search)
-          : [],
+        : [],
   );
 
   function toggle(value: string): void {
     if (filterKey === "type") onchange({ ...filters, type: toggleValue(filters.type, value) });
     else if (filterKey === "label") onchange({ ...filters, label: toggleValue(filters.label, value) });
-    else if (filterKey === "assignee") onchange({ ...filters, assignee: toggleValue(filters.assignee, value) });
   }
 </script>
 

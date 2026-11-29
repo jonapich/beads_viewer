@@ -75,7 +75,44 @@ test.describe("issue list", () => {
     await expect(drawer).toBeHidden();
   });
 
-  test("the drawer's id opens the full issue page, and the copy button beside it does not", async ({ page, tracker: { ids } }) => {
+  test("the peek drawer shows the description, the comments and the history", async ({ page, tracker: { ids } }) => {
+    await row(page, ids.epic).locator(".t-btn").click();
+    const drawer = page.getByRole("complementary", { name: "Issue details" });
+    await expect(drawer.locator('[data-sec="description"]')).toContainText("Redesign the checkout so a returning customer pays in two clicks.");
+    await expect(drawer.locator('[data-sec="history"]')).toContainText("Created");
+
+    await page.getByRole("button", { name: "Expand all" }).click();
+    await row(page, ids.payform).locator(".t-btn").click();
+    await expect(drawer).toContainText("Payment form");
+    await expect(drawer.locator('[data-sec="activity"]')).toContainText("Plain comment: pushed a fixup.");
+    await expect(drawer.locator('[data-sec="history"]')).toContainText("Created");
+  });
+
+  test("no assignee anywhere: not on a row, in the filters or in the drawer", async ({ page, tracker: { ids } }) => {
+    await page.getByRole("button", { name: "Expand all" }).click();
+    // payform is assigned to Alice in the fixture.
+    await row(page, ids.payform).locator(".t-btn").click();
+    const drawer = page.getByRole("complementary", { name: "Issue details" });
+    await expect(drawer).toContainText("Payment form");
+    await expect(page.locator(".c-asg")).toHaveCount(0);
+    await expect(page.locator('[data-chip="assignee"]')).toHaveCount(0);
+    await expect(drawer.getByText("Assignee")).toHaveCount(0);
+    await expect(page.getByText("Alice")).toHaveCount(0);
+  });
+
+  test("tree view tints every second top-level group, and a label chip is colored by its text", async ({ page, tracker: { ids } }) => {
+    await expect(row(page, ids.epic)).toBeVisible();
+    const rows = page.locator("[data-row]");
+    await expect(rows.first()).not.toHaveClass(/\balt\b/);
+    // The fixture has several top-level issues, so a second group exists.
+    await expect(page.locator("[data-row].alt").first()).toBeVisible();
+
+    // A label chip carries a color class (needs-decision keeps its dedicated look).
+    const chip = row(page, ids.decision).locator(".lbl", { hasText: "needs-decision" });
+    await expect(chip).toHaveClass(/\blc-need\b/);
+  });
+
+  test("the drawer's id opens the full issue page, and the copy button beside it does not",async ({ page, tracker: { ids } }) => {
     await row(page, ids.bug).locator(".t-btn").click();
     const drawer = page.getByRole("complementary", { name: "Issue details" });
     await expect(drawer).toBeVisible();

@@ -54,7 +54,6 @@
       issue_type={it.issue_type}
       status={displayStatus({ status: it.status, blocked: false }, now)}
       priority={it.priority}
-      assignee={it.assignee}
       triage_score={it.triage_score}
       selected={host.peek === it.id}
       {writes}

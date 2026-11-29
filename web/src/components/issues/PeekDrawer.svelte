@@ -2,10 +2,15 @@
   import { tick, untrack } from "svelte";
   import CopyId from "../CopyId.svelte";
   import CaptureStrip from "../files/CaptureStrip.svelte";
+  import Activity from "../detail/Activity.svelte";
+  import History from "../detail/History.svelte";
   import InlineText from "../detail/InlineText.svelte";
+  import Markdown from "../detail/Markdown.svelte";
+  import Section from "../detail/Section.svelte";
   import IdLink from "../IdLink.svelte";
   import type { ListItem } from "../../lib/api/types";
   import { answerKey, noteKey, optionKey, type IssueActions } from "../../lib/issues/actions.svelte";
+  import { labelClass } from "../../lib/issues/label-color";
   import { awaitsSignoff, canAnswer, displayStatus } from "../../lib/issues/model";
   import { callView, childProgress, signoffLabel, signoffTone, topReasons, type PeekSection } from "../../lib/issues/peek";
   import { PeekLoader } from "../../lib/issues/peek.svelte";
@@ -152,6 +157,13 @@
   const progress = $derived(childProgress(detail?.children ?? []));
   const reasons = $derived(topReasons(detail?.triage));
 
+  // The description, activity and history sections: open by default, and what the user opened or
+  // closed is kept per issue and section, so a refetch (every live update) re-renders in place.
+  let toggled = $state<Record<string, boolean>>({});
+  const isOpen = (name: string): boolean => toggled[`${id}:${name}`] ?? true;
+  const setOpen = (name: string, open: boolean): void => {
+    toggled[`${id}:${name}`] = open;
+  };
   // Scroll the requested block into view once, and flash it.
   $effect(() => {
     const s = section;
@@ -223,11 +235,9 @@
           </dd>
           <dt>Type</dt>
           <dd>{base.issue_type}</dd>
-          <dt>Assignee</dt>
-          <dd>{#if base.assignee}{base.assignee}{:else}<span class="faint">Unassigned</span>{/if}</dd>
           <dt>Labels</dt>
           <dd>
-            {#each labels as l (l)}<span class="lbl">{l}</span>{:else}<span class="faint">None</span>{/each}
+            {#each labels as l (l)}<span class="lbl {labelClass(l)}">{l}</span>{:else}<span class="faint">None</span>{/each}
           </dd>
         </dl>
       </div>
@@ -313,6 +323,11 @@
     {/if}
 
     {#if detail}
+      <div class="rich">
+        <Section name="description" title="Description" bind:open={() => isOpen("description"), (v) => setOpen("description", v)}>
+          {#if detail.description.trim()}<Markdown src={detail.description} />{:else}<p class="faint">No description.</p>{/if}
+        </Section>
+      </div>
       {#if detail.blocked_by.length > 0}
         <div class="sec">
           <h3>Blocked by</h3>
@@ -340,6 +355,12 @@
           {/if}
         </div>
       {/if}
+      <div class="rich">
+        {#if detail.comments.length > 0}
+          <Activity {detail} {now} bind:open={() => isOpen("activity"), (v) => setOpen("activity", v)} />
+        {/if}
+        <History {detail} {now} bind:open={() => isOpen("history"), (v) => setOpen("history", v)} />
+      </div>
     {:else if loader.status === "loading"}
       <p class="hint">Loading details…</p>
     {:else if loader.status === "error"}
@@ -444,6 +465,17 @@
   .sec.hl {
     animation: flash 1.2s ease-out;
   }
+  /* The shared detail sections: Section draws its own top border, so it overlaps the one above. */
+  .rich {
+    margin-top: -1px;
+    border-bottom: 1px solid var(--border);
+  }
+  .rich p.faint {
+    margin: 0;
+  }
+  .rich:last-child {
+    border-bottom: 0;
+  }
   @keyframes flash {
     0%,
     70% {
@@ -511,9 +543,9 @@
     padding: 0 6px;
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
-    background: var(--bg-subtle);
-    border: 1px solid var(--border);
-    color: var(--text-muted);
+    background: var(--lc-bg, var(--bg-subtle));
+    border: 1px var(--lc-bs, solid) var(--lc-bd, var(--border));
+    color: var(--lc-fg, var(--text-muted));
   }
   .badge {
     display: inline-block;

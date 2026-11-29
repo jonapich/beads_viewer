@@ -3,8 +3,6 @@ import type { IssuesResponse, ListItem, ListTree } from "../api/types";
 export interface Facets {
   types: Map<string, number>;
   labels: Map<string, number>;
-  /** "" counts the unassigned issues. */
-  assignees: Map<string, number>;
 }
 
 export interface IssueIndex {
@@ -28,7 +26,7 @@ export function buildIndex(resp: IssuesResponse): IssueIndex {
   const byId = new Map<string, ListItem>();
   const childrenByParent = new Map<string, string[]>();
   const closedChildren = new Map<string, number>();
-  const facets: Facets = { types: new Map(), labels: new Map(), assignees: new Map() };
+  const facets: Facets = { types: new Map(), labels: new Map() };
 
   for (const it of resp.items) byId.set(it.id, it);
   for (const it of resp.items) {
@@ -40,7 +38,6 @@ export function buildIndex(resp: IssuesResponse): IssueIndex {
     }
     bump(facets.types, it.issue_type);
     for (const l of it.labels) bump(facets.labels, l);
-    bump(facets.assignees, it.assignee ?? "");
   }
 
   const tree: ListTree = resp.tree ?? { roots: resp.items.map((i) => i.id), children: {} };

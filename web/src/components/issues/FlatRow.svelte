@@ -5,7 +5,6 @@
   import { awaitsSignoff, canAnswer, displayStatus, type IssueIndex } from "../../lib/issues/model";
   import type { PeekSection } from "../../lib/issues/peek";
   import { ago, triageText } from "../../lib/issues/present";
-  import AssigneeDot from "./AssigneeDot.svelte";
   import LabelChips from "./LabelChips.svelte";
   import PriorityPill from "./PriorityPill.svelte";
   import RowMenuButton from "./RowMenuButton.svelte";
@@ -54,7 +53,6 @@
       <button type="button" class="att" data-kind={attention === "Sign off" ? "sign" : "answer"} onclick={() => onpeek(item.id, attention === "Sign off" ? "signoff" : "answer")}>{attention}</button>
     {/if}
     <LabelChips labels={item.labels} />
-    <AssigneeDot assignee={item.assignee} />
     <PriorityPill priority={item.priority} {busy} expanded={popKind === "prio"} disabled={!writes} onpick={(el) => onprio(item.id, el)} />
     <span class="c-tri" class:dash={item.triage_score === undefined} title="Triage score">{triageText(item.triage_score)}</span>
     <span class="c-upd" title="Updated">{ago(item.updated_at, now)}</span>

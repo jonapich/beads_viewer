@@ -5,7 +5,7 @@
   let { row, item, narrow }: { row: CycleRowModel; item: ListItem | undefined; narrow: boolean } = $props();
 </script>
 
-<div class="row" class:narrow data-id={row.id}>
+<div class="row" class:narrow class:alt={row.group % 2 === 1} data-id={row.id}>
   <span class="indent">
     {#each row.edges as e, k (k)}<span class="g" class:gb={e === "block"}></span>{/each}
   </span>
@@ -25,6 +25,9 @@
     height: var(--row-h);
     padding: 0 8px;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+  .row.alt {
+    background: var(--bg-group);
   }
   .indent {
     display: flex;

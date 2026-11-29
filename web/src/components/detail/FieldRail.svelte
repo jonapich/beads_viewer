@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { IssueDetail } from "../../lib/api/types";
   import { absTime, linkHost, stageOf, typedLinks } from "../../lib/issues/detail";
-  import { EDIT_TYPES, editProblem, withCurrent, type IssueEdits } from "../../lib/issues/edits.svelte";
+  import { EDIT_TYPES, withCurrent, type IssueEdits } from "../../lib/issues/edits.svelte";
+  import { labelClass } from "../../lib/issues/label-color";
   import { CLOSE_CANDIDATE, READ_ONLY_TITLE } from "../../lib/issues/writes";
   import { safeHref } from "../../lib/markdown";
   import TypeIcon from "../issues/TypeIcon.svelte";
@@ -12,7 +13,7 @@
   import SignoffPill from "./SignoffPill.svelte";
 
   interface Props {
-    /** The inline editors' state (assignee and type are edited here). */
+    /** The inline editors' state (the type is edited here). */
     edits: IssueEdits;
     detail: IssueDetail;
     /** A write on this issue is in flight. */
@@ -25,46 +26,23 @@
 
   let { edits, detail, busy, readOnly, oncandidate }: Props = $props();
 
-  // ---- assignee and type: the value is a button that opens an editor in its place.
+  // ---- type: the value is a button that opens an editor in its place.
   const canEdit = $derived(!readOnly && edits.canEdit(detail.id));
-  const assigneeEdit = $derived(readOnly ? undefined : edits.session(detail.id, "assignee"));
-  const assigneeError = $derived(edits.error(detail.id, "assignee"));
-  const assigneeSaving = $derived(edits.isSaving(detail.id, "assignee"));
-  const assigneeProblem = $derived(assigneeEdit ? editProblem("assignee", assigneeEdit.draft) : "");
   const typeEdit = $derived(readOnly ? undefined : edits.session(detail.id, "type"));
   const typeError = $derived(edits.error(detail.id, "type"));
   const typeSaving = $derived(edits.isSaving(detail.id, "type"));
-  let assigneeBtn = $state<HTMLButtonElement>();
-  let assigneeInput = $state<HTMLInputElement>();
   let typeBtn = $state<HTMLButtonElement>();
   let typeSelect = $state<HTMLSelectElement>();
 
   type Mode = "save" | "mine" | "retry";
 
   /**
-   * Save (Enter, the button), Retry, or Save mine: one path per editor, so focus always ends up
-   * somewhere sensible. A success hands it to the value button; a failure leaves the editor open
-   * with the focused control gone (the Retry button, or a select that was disabled while saving),
-   * so it goes back to the input. refocus() acts only when focus has fallen to the page.
+   * Save (Enter, the button), Retry, or Save mine: one path, so focus always ends up somewhere
+   * sensible. A success hands it to the value button; a failure leaves the editor open with the
+   * focused control gone (the Retry button, or a select that was disabled while saving), so it goes
+   * back to the select. refocus() acts only when focus has fallen to the page.
+   * The type is a draft like any other: choosing a value in the select writes nothing, Save does.
    */
-  async function commitAssignee(mode: Mode = "save"): Promise<void> {
-    if (mode === "save" && !edits.canSave(detail.id, "assignee")) return;
-    const ok = await (mode === "mine" ? edits.saveMine(detail.id, "assignee") : edits.save(detail.id, "assignee"));
-    void refocus(() => (ok ? assigneeBtn : assigneeInput));
-  }
-
-  function cancelAssignee(): void {
-    edits.cancel(detail.id, "assignee");
-    void refocus(() => assigneeBtn);
-  }
-
-  /** Dismiss on the error panel removes the button that had focus: back to the input. */
-  function dismissAssigneeError(): void {
-    edits.dismissError(detail.id, "assignee");
-    void refocus(() => assigneeInput);
-  }
-
-  /** The type is a draft like any other: choosing a value in the select writes nothing, Save does. */
   async function commitType(mode: Mode = "save"): Promise<void> {
     if (mode === "save" && !edits.canSave(detail.id, "type")) return;
     const ok = await (mode === "mine" ? edits.saveMine(detail.id, "type") : edits.save(detail.id, "type"));
@@ -96,71 +74,6 @@
 {/snippet}
 
 <aside class="rail" aria-label="Details">
-  <Field label="Assignee" name="assignee">
-    {#if assigneeEdit}
-      <form
-        class="ed"
-        onsubmit={(e) => {
-          e.preventDefault();
-          void commitAssignee();
-        }}
-      >
-        <!-- readonly, not disabled, while a write runs: a disabled input drops the keyboard focus. -->
-        <input
-          class="inp"
-          type="text"
-          aria-label="Assignee"
-          placeholder="Unassigned"
-          autocomplete="off"
-          value={assigneeEdit.draft}
-          readonly={busy}
-          aria-invalid={assigneeProblem ? "true" : undefined}
-          aria-describedby={assigneeProblem ? `assignee-hint-${detail.id}` : undefined}
-          aria-busy={assigneeSaving ? "true" : undefined}
-          bind:this={assigneeInput}
-          use:autofocus
-          oninput={(e) => edits.setDraft(detail.id, "assignee", e.currentTarget.value)}
-          onkeydown={(e) => {
-            if (e.key === "Escape" && !busy) {
-              e.preventDefault();
-              cancelAssignee();
-            }
-          }}
-        />
-        <EditButtons saving={assigneeSaving} disabled={!edits.canSave(detail.id, "assignee")} {busy} reason={assigneeError ? "" : edits.lockNotice(detail.id)} oncancel={cancelAssignee} />
-        {#if assigneeProblem}<p class="hint" id="assignee-hint-{detail.id}">{assigneeProblem}</p>{/if}
-        {#if assigneeError}
-          <EditError
-            error={assigneeError}
-            field="assignee"
-            draft={assigneeEdit.draft}
-            {busy}
-            reason={edits.lockNotice(detail.id)}
-            onretry={() => void commitAssignee(assigneeError.kind === "conflict" ? "mine" : "retry")}
-            ondismiss={() => (assigneeError.kind === "conflict" ? cancelAssignee() : dismissAssigneeError())}
-          />
-        {/if}
-      </form>
-    {:else if readOnly}
-      {#if detail.assignee}{detail.assignee}{:else}<span class="faint">Unassigned</span>{/if}
-    {:else}
-      <button
-        type="button"
-        class="valbtn"
-        bind:this={assigneeBtn}
-        title="Edit assignee"
-        aria-label="Assignee: {detail.assignee || 'Unassigned'}, edit"
-        aria-disabled={canEdit ? undefined : "true"}
-        onclick={() => {
-          if (canEdit) edits.open(detail.id, "assignee", detail);
-        }}
-      >
-        {#if detail.assignee}{detail.assignee}{:else}<span class="faint">Unassigned</span>{/if}
-        {@render pencil()}
-      </button>
-    {/if}
-  </Field>
-
   <Field label="Type" name="type">
     {#if typeEdit}
       <!-- A draft with Save and Cancel: ArrowUp/ArrowDown on a closed select changes it and fires
@@ -225,7 +138,7 @@
   </Field>
 
   <Field label="Labels" name="labels">
-    {#each labels as l (l)}<span class="chip">{l}</span>{/each}
+    {#each labels as l (l)}<span class="chip lab {labelClass(l)}">{l}</span>{/each}
     <!-- One button for both states, so it survives the toggle and keeps keyboard focus; busy is
          aria-disabled (not disabled) for the same reason. -->
     <button
@@ -321,9 +234,6 @@
       overflow: auto;
     }
   }
-  .faint {
-    color: var(--text-faint);
-  }
   /* The value as a button: transparent until hovered, the pencil shown on hover or focus. */
   .valbtn {
     display: inline-flex;
@@ -368,7 +278,6 @@
     flex: 1 1 100%;
     min-width: 0;
   }
-  .inp,
   .sel {
     display: block;
     width: 100%;
@@ -380,20 +289,13 @@
     font: inherit;
     line-height: 1.45;
   }
-  .inp:focus-visible,
   .sel:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
     outline-offset: 0;
     border-color: var(--accent);
   }
-  .inp:disabled,
   .sel:disabled {
     opacity: 0.7;
-  }
-  .hint {
-    margin: 4px 0 0;
-    font-size: var(--text-xs);
-    color: var(--danger);
   }
   .muted {
     color: var(--text-muted);
@@ -417,6 +319,12 @@
     color: var(--text);
     border: 1px solid var(--border);
     text-decoration: none;
+  }
+  /* A label: colored by its hash (app.css .lc-N). */
+  .chip.lab {
+    background: var(--lc-bg, var(--bg-hover));
+    color: var(--lc-fg, var(--text));
+    border: 1px var(--lc-bs, solid) var(--lc-bd, var(--border));
   }
   a.chip:hover {
     border-color: var(--border-strong);

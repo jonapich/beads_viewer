@@ -335,11 +335,6 @@ export function pipelineSummary(p: Pick<PipelineResponse, "total" | "stale" | "b
   return { counts, hint: `Stale: no activity for ${p.stale_after}, or the lease expired.` };
 }
 
-/** The holder cell: assignee and claim session, whichever exist. */
-export function holderText(row: Pick<PipelineRow, "holder" | "session">): string {
-  return [row.holder, row.session].filter(Boolean).join(" · ");
-}
-
 // ---- Metrics
 
 export interface MetricsCells {

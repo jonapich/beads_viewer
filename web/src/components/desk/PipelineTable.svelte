@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PipelineResponse } from "../../lib/api/types";
-  import { holderText, pipelineFlag } from "../../lib/desk/desk";
+  import { pipelineFlag } from "../../lib/desk/desk";
 
   interface Props {
     pipeline: PipelineResponse;
@@ -19,7 +19,7 @@
       <th class="stage">Stage</th>
       <th class="id">ID</th>
       <th>Title</th>
-      <th class="holder">Session / holder</th>
+      <th class="holder">Session</th>
       <th class="age">In stage</th>
       <th class="flag">Flag</th>
     </tr>
@@ -33,7 +33,7 @@
         </td>
         <td class="id" title={r.id}>{r.id}</td>
         <td class="title"><button type="button" class="t-btn" title={r.title} onclick={() => onpeek(r.id)}>{r.title}</button></td>
-        <td class="holder" title={holderText(r)}>{holderText(r) || "—"}</td>
+        <td class="holder" title={r.session ?? ""}>{r.session || "—"}</td>
         <td class="age">{r.stage_age ?? "—"}</td>
         <td class="flag">
           {#if flag.tone === "stale"}<span class="warn">{flag.text}</span>{:else if flag.tone === "lease"}<span class="lease">{flag.text}</span>{/if}

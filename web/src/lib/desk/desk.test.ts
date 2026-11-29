@@ -8,7 +8,6 @@ import {
   departedIds,
   firstUnhandled,
   flatRows,
-  holderText,
   inboxGroups,
   isListTab,
   isLongText,
@@ -298,13 +297,6 @@ describe("pipeline", () => {
     expect(pipelineFlag(rows[1]!, NOW)).toEqual({ tone: "", text: "" }); // staged, no lease
     expect(pipelineFlag(rows[2]!, NOW)).toEqual({ tone: "lease", text: "lease 12m left" });
     expect(pipelineFlag({ stale: true, lease_expires_at: "2026-03-10T12:12:00Z" }, NOW).tone).toBe("stale"); // stale wins
-  });
-
-  it("joins the holder and the claim session", () => {
-    expect(holderText({ holder: "ada", session: "s-1" })).toBe("ada · s-1");
-    expect(holderText({ holder: "ada" })).toBe("ada");
-    expect(holderText({ session: "s-1" })).toBe("s-1");
-    expect(holderText({})).toBe("");
   });
 });
 

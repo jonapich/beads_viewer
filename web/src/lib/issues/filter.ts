@@ -11,20 +11,16 @@ export interface ListFilters {
   priority: number[];
   type: string[];
   label: string[];
-  /** "" stands for unassigned. */
-  assignee: string[];
 }
 
 export type Mode = "tree" | "flat";
 
 export function defaultFilters(): ListFilters {
-  return { state: "active", priority: [], type: [], label: [], assignee: [] };
+  return { state: "active", priority: [], type: [], label: [] };
 }
 
 export function isDefaultFilters(f: ListFilters): boolean {
-  return (
-    f.state === "active" && f.priority.length === 0 && f.type.length === 0 && f.label.length === 0 && f.assignee.length === 0
-  );
+  return f.state === "active" && f.priority.length === 0 && f.type.length === 0 && f.label.length === 0;
 }
 
 export function isStateFilter(v: unknown): v is StateFilter {
@@ -58,7 +54,6 @@ export function passesFilters(item: ListItem, f: ListFilters, sticky?: ReadonlyS
   if (f.priority.length > 0 && !f.priority.includes(item.priority)) return false;
   if (f.type.length > 0 && !f.type.includes(item.issue_type)) return false;
   if (f.label.length > 0 && !item.labels.some((l) => f.label.includes(l))) return false;
-  if (f.assignee.length > 0 && !f.assignee.includes(item.assignee ?? "")) return false;
   return true;
 }
 

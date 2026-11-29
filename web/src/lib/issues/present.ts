@@ -16,14 +16,6 @@ export const STATUS_NAME: Record<DisplayStatus, string> = {
   deferred: "Deferred",
 };
 
-/** Two characters for the assignee circle. */
-export function initials(name: string): string {
-  const parts = name.split(/[\s._-]+/).filter(Boolean);
-  const letters =
-    parts.length >= 2 ? (parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "") : name.replace(/[\s._-]+/g, "").slice(0, 2);
-  return letters.toUpperCase();
-}
-
 /** Compact relative age: 5m, 3h, 2d. Future timestamps read as 1m. */
 export function ago(ts: string, now: number): string {
   const t = Date.parse(ts);

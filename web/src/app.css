@@ -7,6 +7,7 @@
   --bg-raised: #ffffff;
   --bg-hover: #eef0f3;
   --bg-selected: #e7eefc;
+  --bg-group: #f5f7fa;
   --border: #dde1e6;
   --border-strong: #c3c9d1;
   --text: #1b1f24;
@@ -72,6 +73,7 @@
   --bg-raised: #1c2128;
   --bg-hover: #222831;
   --bg-selected: #1d2a40;
+  --bg-group: #171c23;
   --border: #2b313a;
   --border-strong: #3d4550;
   --text: #e6e9ed;
@@ -165,6 +167,69 @@ button {
   color: inherit;
 }
 
+/* Label chip colors (lib/issues/label-color.ts): a hashed hue slot per label, system labels fixed.
+   A chip reads --lc-bg / --lc-fg / --lc-bd / --lc-bs with its own neutral fallback. Light: pale fill,
+   dark text. Dark: deep fill, pale text. Both stay above 4.5:1 for every hue (label-color.test.ts). */
+.lc-0,
+.lc-1,
+.lc-2,
+.lc-3,
+.lc-4,
+.lc-5,
+.lc-6,
+.lc-7,
+.lc-8,
+.lc-9,
+.lc-10,
+.lc-11 {
+  --lc-bg: hsl(var(--lc-h) 80% 92%);
+  --lc-fg: hsl(var(--lc-h) 70% 24%);
+  --lc-bd: hsl(var(--lc-h) 55% 78%);
+}
+:root[data-theme="dark"] .lc-0,
+:root[data-theme="dark"] .lc-1,
+:root[data-theme="dark"] .lc-2,
+:root[data-theme="dark"] .lc-3,
+:root[data-theme="dark"] .lc-4,
+:root[data-theme="dark"] .lc-5,
+:root[data-theme="dark"] .lc-6,
+:root[data-theme="dark"] .lc-7,
+:root[data-theme="dark"] .lc-8,
+:root[data-theme="dark"] .lc-9,
+:root[data-theme="dark"] .lc-10,
+:root[data-theme="dark"] .lc-11 {
+  --lc-bg: hsl(var(--lc-h) 45% 20%);
+  --lc-fg: hsl(var(--lc-h) 80% 82%);
+  --lc-bd: hsl(var(--lc-h) 40% 32%);
+}
+.lc-0 { --lc-h: 0; }
+.lc-1 { --lc-h: 30; }
+.lc-2 { --lc-h: 60; }
+.lc-3 { --lc-h: 90; }
+.lc-4 { --lc-h: 120; }
+.lc-5 { --lc-h: 150; }
+.lc-6 { --lc-h: 180; }
+.lc-7 { --lc-h: 210; }
+.lc-8 { --lc-h: 240; }
+.lc-9 { --lc-h: 270; }
+.lc-10 { --lc-h: 300; }
+.lc-11 { --lc-h: 330; }
+.lc-need {
+  --lc-bg: var(--warning-subtle);
+  --lc-fg: var(--warning);
+  --lc-bd: transparent;
+}
+.lc-sign {
+  --lc-bg: var(--accent-subtle);
+  --lc-fg: var(--accent);
+  --lc-bd: transparent;
+}
+.lc-cc {
+  --lc-bg: transparent;
+  --lc-fg: var(--text-faint);
+  --lc-bd: var(--border-strong);
+  --lc-bs: dashed;
+}
 /* Progress-bar widths as classes: no style attributes under the CSP (components/issues/TitleLine). */
 .pct-0 { width: 0%; }
 .pct-1 { width: 1%; }

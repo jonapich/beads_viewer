@@ -47,19 +47,13 @@ describe("passesFilters", () => {
   });
 
   it("is OR within a chip and AND across chips", () => {
-    const item = mkItem("a", { priority: 1, issue_type: "bug", labels: ["x", "y"], assignee: "ada" });
+    const item = mkItem("a", { priority: 1, issue_type: "bug", labels: ["x", "y"] });
     expect(passesFilters(item, f({ priority: [0, 1] }))).toBe(true);
     expect(passesFilters(item, f({ priority: [0, 2] }))).toBe(false);
     expect(passesFilters(item, f({ label: ["y", "z"] }))).toBe(true);
     expect(passesFilters(item, f({ label: ["z"] }))).toBe(false);
-    expect(passesFilters(item, f({ type: ["bug"], label: ["x"], assignee: ["ada"] }))).toBe(true);
+    expect(passesFilters(item, f({ type: ["bug"], label: ["x"] }))).toBe(true);
     expect(passesFilters(item, f({ type: ["bug"], label: ["z"] }))).toBe(false);
-  });
-
-  it("treats the empty assignee as unassigned", () => {
-    expect(passesFilters(mkItem("a"), f({ assignee: [""] }))).toBe(true);
-    expect(passesFilters(mkItem("a", { assignee: "ada" }), f({ assignee: [""] }))).toBe(false);
-    expect(passesFilters(mkItem("a", { assignee: "ada" }), f({ assignee: ["", "ada"] }))).toBe(true);
   });
 });
 
@@ -71,7 +65,7 @@ describe("mode", () => {
     expect(isTriggered("  ", defaultFilters())).toBe(false);
     expect(isTriggered("x", defaultFilters())).toBe(true);
     expect(isTriggered("", filtered)).toBe(true);
-    expect(isTriggered("", { ...defaultFilters(), assignee: [""] })).toBe(true);
+    expect(isTriggered("", { ...defaultFilters(), label: ["x"] })).toBe(true);
   });
 
   it("resolves to flat while triggered unless the user picked", () => {
