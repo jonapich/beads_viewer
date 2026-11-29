@@ -107,8 +107,9 @@ test.describe("issue list", () => {
     // The fixture has several top-level issues, so a second group exists.
     await expect(page.locator("[data-row].alt").first()).toBeVisible();
 
-    // A label chip carries a color class (needs-decision keeps its dedicated look).
-    const chip = row(page, ids.decision).locator(".lbl", { hasText: "needs-decision" });
+    // A label chip carries a color class (needs-decision keeps its dedicated look). deskB is needs-decision and no
+    // test ever writes it; ids.decision is answered by actions.e2e.ts, which drops its label before this test can run.
+    const chip = row(page, ids.deskB).locator(".lbl", { hasText: "needs-decision" });
     await expect(chip).toHaveClass(/\blc-need\b/);
   });
 
