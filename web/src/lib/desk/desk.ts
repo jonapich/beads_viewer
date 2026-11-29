@@ -157,42 +157,71 @@ export function flatRows(groups: readonly DeskGroup[]): DeskRow[] {
 }
 
 /**
- * The list to show after a reload. It is `incoming`, in the server's order, plus every row that
- * was on show and is in `pinned` but has left the server's list: a bead that was just handled
- * stays in its place (muted by the view) while it lingers. Pin a row when the write is sent, not
- * when it is answered: the server reloads and announces the change before it answers the request,
- * so a refetch can arrive first, and an unpinned row would be dropped for good. Such a row goes
- * back after the nearest row before it that is still listed, in its epic's group; the group goes
- * back before the first later group that is listed, else at the end. A row that left and is not
- * pinned drops out (see departedIds).
+ * The keys of a list after a reload, keeping the order on show: every key of `prev` that is still
+ * in `incoming` or in `keep`, in its old place, then each key that is new in `incoming` inserted
+ * right after the nearest key before it in `incoming` that is already placed (else first). Nothing
+ * that was on show moves, and a new key lands where the server's sort puts it.
  */
-export function reconcile(prev: readonly DeskGroup[], incoming: readonly DeskGroup[], pinned: ReadonlySet<string>): DeskGroup[] {
-  const out: DeskGroup[] = incoming.map((g) => ({ ...g, rows: [...g.rows] }));
-  if (pinned.size === 0) return out;
-  const present = new Set(out.flatMap((g) => g.rows.map((r) => r.id)));
-  prev.forEach((pg, gi) => {
-    pg.rows.forEach((row, ri) => {
-      if (!pinned.has(row.id) || present.has(row.id)) return;
-      let group = out.find((g) => g.epic === pg.epic);
-      if (!group) {
-        group = { epic: pg.epic, ...(pg.title ? { title: pg.title } : {}), rows: [] };
-        const later = new Set(prev.slice(gi + 1).map((g) => g.epic));
-        const at = out.findIndex((g) => later.has(g.epic));
-        out.splice(at < 0 ? out.length : at, 0, group);
+function mergeKeys(prev: readonly string[], incoming: readonly string[], keep: ReadonlySet<string>): string[] {
+  const listed = new Set(incoming);
+  const out = prev.filter((k) => listed.has(k) || keep.has(k));
+  const placed = new Set(out);
+  incoming.forEach((k, i) => {
+    if (placed.has(k)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const idx = out.indexOf(incoming[j] as string);
+      if (idx >= 0) {
+        at = idx + 1;
+        break;
       }
-      let at = 0;
-      for (let k = ri - 1; k >= 0; k--) {
-        const idx = group.rows.findIndex((r) => r.id === pg.rows[k]?.id);
-        if (idx >= 0) {
-          at = idx + 1;
-          break;
-        }
-      }
-      group.rows.splice(at, 0, row);
-      present.add(row.id);
-    });
+    }
+    out.splice(at, 0, k);
+    placed.add(k);
   });
   return out;
+}
+
+/**
+ * The list to show after a reload. The order is the one already on show: rows and epic groups keep
+ * their places, whatever order the server now sends (a row's priority or readiness changing, or a
+ * group growing, never reshuffles the list). Only what is new is placed by the server's order,
+ * after the nearest row (or group) before it that is already on show, so it lands at its sorted
+ * spot without moving the rest. The first load (empty `prev`) is the server's order: that is how
+ * a page reload (F5) re-sorts the list.
+ *
+ * Every row that was on show and is in `pinned` but has left the server's list is kept: a bead
+ * that was just handled stays in its place (muted by the view) while it lingers. Pin a row when
+ * the write is sent, not when it is answered: the server reloads and announces the change before
+ * it answers the request, so a refetch can arrive first, and an unpinned row would be dropped for
+ * good. A row that left and is not pinned drops out (see departedIds).
+ */
+export function reconcile(prev: readonly DeskGroup[], incoming: readonly DeskGroup[], pinned: ReadonlySet<string>): DeskGroup[] {
+  const listed = new Set(incoming.flatMap((g) => g.rows.map((r) => r.id)));
+  // A pinned row that the server still lists is placed by its listing, wherever that now is.
+  const gone = new Set([...pinned].filter((id) => !listed.has(id)));
+  const prevByEpic = new Map(prev.map((g) => [g.epic, g]));
+  const incomingByEpic = new Map(incoming.map((g) => [g.epic, g]));
+  // A group stays while it lists rows or still holds a handled row that has left the list.
+  const holdsGone = new Set(prev.filter((g) => g.rows.some((r) => gone.has(r.id))).map((g) => g.epic));
+  const epics = mergeKeys(
+    prev.map((g) => g.epic),
+    incoming.map((g) => g.epic),
+    holdsGone,
+  );
+  return epics.map((epic) => {
+    const inc = incomingByEpic.get(epic);
+    const old = prevByEpic.get(epic);
+    const fresh = new Map((inc?.rows ?? []).map((r) => [r.id, r]));
+    const kept = new Map((old?.rows ?? []).map((r) => [r.id, r]));
+    const title = inc?.title ?? old?.title;
+    const order = mergeKeys(
+      (old?.rows ?? []).map((r) => r.id),
+      (inc?.rows ?? []).map((r) => r.id),
+      gone,
+    );
+    return { epic, ...(title ? { title } : {}), rows: order.map((id) => (fresh.get(id) ?? kept.get(id)) as DeskRow) };
+  });
 }
 
 /**

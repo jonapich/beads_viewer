@@ -77,7 +77,7 @@ func (in Inbox) Items() []InboxItem {
 // BuildInbox collects the open beads labelled with any of labels (nil means
 // AwaitingLabels), grouped by epic. Within a group, beads that are not waiting
 // come first, then beads ready to judge, then by priority, then by ID. Groups
-// with ready beads come first, then larger groups; the no-epic group comes last.
+// are ordered by epic id; the no-epic group comes last.
 func BuildInbox(issues []model.Issue, labels []string) Inbox {
 	if len(labels) == 0 {
 		labels = AwaitingLabels
@@ -144,16 +144,12 @@ func BuildInbox(issues []model.Issue, labels []string) Inbox {
 		})
 		inbox.Groups = append(inbox.Groups, *g)
 	}
+	// Groups by epic id, the no-epic group last: a key that does not move when a
+	// group's size or readiness does (the desk keeps the order it showed).
 	sort.SliceStable(inbox.Groups, func(i, j int) bool {
 		a, b := inbox.Groups[i], inbox.Groups[j]
 		if (a.Epic == NoEpic) != (b.Epic == NoEpic) {
 			return b.Epic == NoEpic
-		}
-		if (a.Ready > 0) != (b.Ready > 0) {
-			return a.Ready > 0
-		}
-		if len(a.Items) != len(b.Items) {
-			return len(a.Items) > len(b.Items)
 		}
 		return a.Epic < b.Epic
 	})

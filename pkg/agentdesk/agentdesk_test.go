@@ -280,6 +280,29 @@ func TestBuildInbox(t *testing.T) {
 	}
 }
 
+// Epic groups are ordered by epic id, not by how many beads they hold or whether
+// one is ready, so a bead being answered never moves its group; no-epic is last.
+func TestBuildInboxGroupOrderIsStable(t *testing.T) {
+	child := func(id, epic string, labels ...string) model.Issue {
+		return model.Issue{ID: id, Title: id, Status: model.StatusOpen, Labels: labels,
+			Dependencies: []*model.Dependency{{DependsOnID: epic, Type: model.DepParentChild}}}
+	}
+	issues := []model.Issue{
+		{ID: "a", Title: "A", IssueType: model.TypeEpic, Status: model.StatusOpen},
+		{ID: "b", Title: "B", IssueType: model.TypeEpic, Status: model.StatusOpen},
+		child("b.1", "b", "needs-decision"), child("b.2", "b", "needs-decision"), child("b.3", "b", "needs-decision"),
+		child("a.1", "a", "needs-decision"),
+		{ID: "z", Title: "loose", Status: model.StatusOpen, Labels: []string{"needs-decision"}},
+	}
+	var got []string
+	for _, g := range BuildInbox(issues, nil).Groups {
+		got = append(got, g.Epic)
+	}
+	if want := []string{"a", "b", NoEpic}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("group order = %v, want %v", got, want)
+	}
+}
+
 func TestWaitingOnFallbacks(t *testing.T) {
 	if got := WaitingOn("We need a capture of the podium. Then decide."); got != "We need a capture of the podium" {
 		t.Fatalf("prose: %q", got)

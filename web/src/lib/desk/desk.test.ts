@@ -189,6 +189,51 @@ describe("reconcile", () => {
     expect(ids(incoming)).toEqual(["e1:a,c"]);
     expect(ids(prev)).toEqual(["e1:a,b,c", ":d,e"]);
   });
+
+  describe("keeps the order on show", () => {
+    it("does not follow the server when it reorders rows", () => {
+      expect(ids(reconcile(prev, [group("e1", "c", "a", "b"), group("", "e", "d")], new Set()))).toEqual(["e1:a,b,c", ":d,e"]);
+    });
+
+    it("does not follow the server when it reorders epic groups", () => {
+      expect(ids(reconcile(prev, [group("", "d", "e"), group("e1", "c", "b", "a")], new Set()))).toEqual(["e1:a,b,c", ":d,e"]);
+    });
+
+    it("inserts a new row after the nearest row before it in the server's order", () => {
+      expect(ids(reconcile(prev, [group("e1", "a", "x", "b", "c"), group("", "d", "e")], new Set()))).toEqual(["e1:a,x,b,c", ":d,e"]);
+      expect(ids(reconcile(prev, [group("e1", "a", "b", "c", "y"), group("", "d", "e")], new Set()))).toEqual(["e1:a,b,c,y", ":d,e"]);
+    });
+
+    it("inserts a new row ahead of the rows on show when the server sorts it first", () => {
+      expect(ids(reconcile(prev, [group("e1", "x", "a", "b", "c"), group("", "d", "e")], new Set()))).toEqual(["e1:x,a,b,c", ":d,e"]);
+    });
+
+    it("inserts a new epic group at its sorted spot without moving the others", () => {
+      const three = [group("e1", "a"), group("e3", "c")];
+      expect(ids(reconcile(three, [group("e1", "a"), group("e2", "b"), group("e3", "c")], new Set()))).toEqual(["e1:a", "e2:b", "e3:c"]);
+      expect(ids(reconcile(three, [group("e0", "z"), group("e1", "a"), group("e3", "c")], new Set()))).toEqual(["e0:z", "e1:a", "e3:c"]);
+      expect(ids(reconcile(three, [group("e1", "a"), group("e3", "c"), group("e4", "d")], new Set()))).toEqual(["e1:a", "e3:c", "e4:d"]);
+    });
+
+    it("puts a new row in the group on show, and keeps a handled row in place around it", () => {
+      expect(ids(reconcile(prev, [group("e1", "a", "n", "c"), group("", "d", "e")], new Set(["b"])))).toEqual(["e1:a,n,b,c", ":d,e"]);
+    });
+
+    it("takes the new data of a row that stays", () => {
+      const out = reconcile(prev, [group("e1", "c", "a", "b"), group("", "d", "e")].map((g) => ({ ...g, rows: g.rows.map((r) => ({ ...r, priority: 0 })) })), new Set());
+      expect(flatRows(out).map((r) => r.priority)).toEqual([0, 0, 0, 0, 0]);
+    });
+
+    it("is the server's order on a first load", () => {
+      expect(ids(reconcile([], [group("", "d"), group("e1", "c", "a")], new Set()))).toEqual([":d", "e1:c,a"]);
+    });
+
+    it("leaves the order alone when a handled row is removed, whatever the server sends", () => {
+      const shown = reconcile(prev, [group("e1", "a", "c"), group("", "d", "e")], new Set(["b"]));
+      const after = removeRow(shown, "b");
+      expect(ids(reconcile(after, [group("", "d", "e"), group("e1", "c", "a")], new Set()))).toEqual(["e1:a,c", ":d,e"]);
+    });
+  });
 });
 
 describe("selection and auto-advance", () => {
