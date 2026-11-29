@@ -1000,14 +1000,12 @@ export interface PriorityRequest {
  * required. The response is a WriteResponse.
  */
 export interface IssuePatchRequest {
-  /** Trimmed server-side; not blank, one line, at most 500 bytes (as are status, type and assignee). */
+  /** Trimmed server-side; not blank, one line, at most 500 bytes (as are status and type). */
   title?: string;
   /** Free text the tracker validates (a bd status such as "open" or "in_progress"); not blank, one line. */
   status?: string;
   /** 0 (P0) to 4 (P4). */
   priority?: number;
-  /** One line; "" clears the assignee. */
-  assignee?: string;
   /** Free text the tracker validates (a bd type such as "bug" or "task"); not blank, one line. */
   type?: string;
   /**

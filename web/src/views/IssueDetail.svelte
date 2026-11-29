@@ -63,7 +63,7 @@
     },
     sticky: () => {},
   });
-  // The inline field editors (beads-c2o.14): title, status, assignee, type and description, one
+  // The inline field editors (beads-c2o.14): title, status, type and description, one
   // PATCH each. Writes on one issue run one at a time, so the quick actions and the editors
   // share the busy state.
   const edits = new IssueEdits({

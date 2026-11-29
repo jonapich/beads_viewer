@@ -232,14 +232,14 @@ describe("api client writes", () => {
     expect(init.body).toBe('{"priority":0}');
   });
 
-  it("patchIssue PATCHes the escaped id, keeping an empty assignee and the verbatim base", async () => {
+  it("patchIssue PATCHes the escaped id, keeping an empty description and the verbatim base", async () => {
     fetchMock.mockResolvedValue(json(ok));
     const base = "2026-03-02T10:00:00.123456789Z";
-    await expect(patchIssue("a b/c", { assignee: "", base_updated_at: base })).resolves.toEqual(ok);
+    await expect(patchIssue("a b/c", { description: "", base_updated_at: base })).resolves.toEqual(ok);
     const [path, init] = sent();
     expect(path).toBe("/api/v1/issues/a%20b%2Fc");
     expect(init.method).toBe("PATCH");
-    expect(init.body).toBe(`{"assignee":"","base_updated_at":"${base}"}`);
+    expect(init.body).toBe(`{"description":"","base_updated_at":"${base}"}`);
     expect(header(init, "Content-Type")).toBe("application/json");
   });
 

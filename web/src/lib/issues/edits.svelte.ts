@@ -19,9 +19,9 @@ export function withCurrent(list: readonly string[], current: string): string[] 
 }
 
 /** The fields the O editor edits and the inline editors cover (priority has its own popover). */
-export type EditField = "title" | "status" | "assignee" | "type" | "description";
+export type EditField = "title" | "status" | "type" | "description";
 
-const FIELDS: readonly EditField[] = ["title", "status", "assignee", "type", "description"];
+const FIELDS: readonly EditField[] = ["title", "status", "type", "description"];
 
 /** One open editor: the text being edited, the value it started from, and the updated_at it started on. */
 export interface EditSession {
@@ -72,8 +72,6 @@ export function fieldValue(d: IssueDetail, field: EditField): string {
       return d.title;
     case "status":
       return d.status;
-    case "assignee":
-      return d.assignee ?? "";
     case "type":
       return d.issue_type;
     case "description":
@@ -92,7 +90,7 @@ export function editProblem(field: EditField, draft: string): string {
   if (field === "description") {
     return utf8Length(v) > MAX_DESCRIPTION ? `Too long to save from bv (${MAX_DESCRIPTION.toLocaleString("en-US")} bytes max)` : "";
   }
-  if (v === "" && field !== "assignee") return field === "title" ? "The title can't be empty" : `The ${field} can't be empty`;
+  if (v === "") return field === "title" ? "The title can't be empty" : `The ${field} can't be empty`;
   return utf8Length(v) > MAX_LINE_FIELD ? `Too long to save from bv (${MAX_LINE_FIELD} bytes max)` : "";
 }
 
@@ -118,8 +116,6 @@ function body(field: EditField, value: string, base: string): IssuePatchRequest 
       return { base_updated_at: base, title: value };
     case "status":
       return { base_updated_at: base, status: value };
-    case "assignee":
-      return { base_updated_at: base, assignee: value };
     case "type":
       return { base_updated_at: base, type: value };
     case "description":
@@ -133,8 +129,6 @@ function successText(id: string, field: EditField, value: string): string {
       return `Title of ${id} saved`;
     case "status":
       return `Status of ${id} set to ${statusLabel(value)}`;
-    case "assignee":
-      return value === "" ? `Assignee of ${id} cleared` : `Assignee of ${id} set to ${value}`;
     case "type":
       return `Type of ${id} set to ${value}`;
     case "description":
@@ -143,7 +137,7 @@ function successText(id: string, field: EditField, value: string): string {
 }
 
 /**
- * The inline field editors of the issue detail (beads-c2o.14): title, status, assignee, type
+ * The inline field editors of the issue detail (beads-c2o.14): title, status, type
  * and description, each through PATCH /api/v1/issues/{id}, one request at a time per issue.
  * Holds the open editors (keyed `${id}:${field}`), their inline errors, and the "saved, but the
  * reload failed" hold, so a stale detail can't re-offer an edit.

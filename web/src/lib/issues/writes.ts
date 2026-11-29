@@ -33,7 +33,7 @@ export function utf8Length(text: string): number {
  */
 export const MAX_DESCRIPTION = 16000;
 
-/** Longest title, status, type or assignee PATCH takes, in UTF-8 bytes (pkg/api/patch.go maxLineField). */
+/** Longest title, status or type PATCH takes, in UTF-8 bytes (pkg/api/patch.go maxLineField). */
 export const MAX_LINE_FIELD = 500;
 
 /**

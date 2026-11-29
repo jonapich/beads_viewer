@@ -59,9 +59,8 @@ describe("pure helpers", () => {
     expect(EDIT_TYPES).toEqual(["bug", "feature", "task", "epic", "chore"]);
   });
 
-  it("fieldValue reads what the editor compares; an unassigned issue is an empty string", () => {
-    const d = issue({ assignee: undefined, description: "\n\nBody \n\n" });
-    expect(fieldValue(d, "assignee")).toBe("");
+  it("fieldValue reads what the editor compares", () => {
+    const d = issue({ description: "\n\nBody \n\n" });
     expect(fieldValue(d, "description")).toBe("Body");
     expect(fieldValue(d, "type")).toBe("task");
     expect(fieldValue(d, "status")).toBe("open");
@@ -81,8 +80,6 @@ describe("pure helpers", () => {
     expect(editProblem("title", "a".repeat(MAX_LINE_FIELD))).toBe("");
     expect(editProblem("title", "a".repeat(MAX_LINE_FIELD + 1))).toMatch(/500 bytes max/);
     expect(editProblem("title", "é".repeat(MAX_LINE_FIELD / 2 + 1))).toMatch(/500 bytes max/);
-    expect(editProblem("assignee", "")).toBe("");
-    expect(editProblem("assignee", "a".repeat(MAX_LINE_FIELD + 1))).toMatch(/500 bytes max/);
     expect(editProblem("description", "")).toBe("");
     expect(editProblem("description", "d".repeat(MAX_DESCRIPTION))).toBe("");
     // The cap counts the normalised text, as the server does.
@@ -126,8 +123,6 @@ describe("IssueEdits", () => {
     const cases: Array<[Parameters<IssueEdits["open"]>[1], string, IssuePatchRequest, string]> = [
       ["status", "in_progress", { base_updated_at: T0, status: "in_progress" }, "Status of x-1 set to In progress"],
       ["status", "closed", { base_updated_at: T0, status: "closed" }, "Status of x-1 set to Closed"],
-      ["assignee", "grace", { base_updated_at: T0, assignee: "grace" }, "Assignee of x-1 set to grace"],
-      ["assignee", "", { base_updated_at: T0, assignee: "" }, "Assignee of x-1 cleared"],
       ["type", "bug", { base_updated_at: T0, type: "bug" }, "Type of x-1 set to bug"],
       ["description", "\nNew body\n\n", { base_updated_at: T0, description: "New body" }, "Description of x-1 saved"],
     ];
@@ -160,10 +155,6 @@ describe("IssueEdits", () => {
     edits.setDraft("x-1", "title", "Cart");
     expect(edits.canSave("x-1", "title")).toBe(true);
 
-    edits.open("x-1", "assignee", state.detail);
-    edits.setDraft("x-1", "assignee", "");
-    expect(edits.canSave("x-1", "assignee")).toBe(true); // clearing a set assignee
-
     edits.open("x-1", "description", state.detail);
     edits.setDraft("x-1", "description", "\nCart model description.\n\n");
     expect(edits.canSave("x-1", "description")).toBe(false); // equal once normalised
@@ -173,11 +164,11 @@ describe("IssueEdits", () => {
     expect(edits.canSave("x-1", "description")).toBe(true);
   });
 
-  it("clearing an assignee that is already empty is not a change", () => {
+  it("clearing a description that is already empty is not a change", () => {
     const { edits, state } = setup();
-    state.detail = issue({ assignee: undefined });
-    edits.open("x-1", "assignee", state.detail);
-    expect(edits.canSave("x-1", "assignee")).toBe(false);
+    state.detail = issue({ description: "" });
+    edits.open("x-1", "description", state.detail);
+    expect(edits.canSave("x-1", "description")).toBe(false);
   });
 
   it("save refuses an invalid draft without a request, and says why", async () => {
@@ -211,13 +202,13 @@ describe("IssueEdits", () => {
     const { edits, state, sent } = setup({ refresh: () => new Promise<void>((r) => (land = r)) });
     edits.open("x-1", "title", state.detail);
     edits.setDraft("x-1", "title", "A");
-    edits.open("x-1", "assignee", state.detail);
-    edits.setDraft("x-1", "assignee", "grace");
+    edits.open("x-1", "type", state.detail);
+    edits.setDraft("x-1", "type", "bug");
     const first = edits.save("x-1", "title");
     await vi.waitFor(() => expect(edits.isBusy("x-1")).toBe(true));
     expect(edits.isSaving("x-1", "title")).toBe(true);
-    expect(edits.isSaving("x-1", "assignee")).toBe(false);
-    await expect(edits.save("x-1", "assignee")).resolves.toBe(false);
+    expect(edits.isSaving("x-1", "type")).toBe(false);
+    await expect(edits.save("x-1", "type")).resolves.toBe(false);
     expect(edits.canEdit("x-1")).toBe(false);
     expect(sent).toHaveLength(1);
     land();
@@ -241,7 +232,7 @@ describe("IssueEdits", () => {
     state.blocked = true;
     expect(edits.canEdit("x-1")).toBe(false);
     expect(edits.canSave("x-1", "title")).toBe(false);
-    expect(edits.open("x-1", "assignee", state.detail)).toBe(false);
+    expect(edits.open("x-1", "type", state.detail)).toBe(false);
     await expect(edits.save("x-1", "title")).resolves.toBe(false);
     await expect(edits.quick("x-1", "status", "closed")).resolves.toBe(false);
     await expect(edits.saveMine("x-1", "title")).resolves.toBe(false);
@@ -271,18 +262,18 @@ describe("IssueEdits", () => {
     const { edits, state } = setup({ patch });
     edits.open("x-1", "title", state.detail);
     edits.setDraft("x-1", "title", "First");
-    edits.open("x-1", "assignee", state.detail);
-    edits.setDraft("x-1", "assignee", "grace");
+    edits.open("x-1", "type", state.detail);
+    edits.setDraft("x-1", "type", "bug");
     await edits.save("x-1", "title"); // lands, the reload failed: still T0
     expect(patch).toHaveBeenCalledTimes(1);
     expect(edits.locked("x-1")).toBe(true);
-    expect(edits.session("x-1", "assignee")).toBeDefined();
-    expect(edits.canSave("x-1", "assignee")).toBe(false);
-    await expect(edits.save("x-1", "assignee")).resolves.toBe(false);
+    expect(edits.session("x-1", "type")).toBeDefined();
+    expect(edits.canSave("x-1", "type")).toBe(false);
+    await expect(edits.save("x-1", "type")).resolves.toBe(false);
     expect(patch).toHaveBeenCalledTimes(1);
     // The next refetch that lands unlocks it again.
     state.detail = issue({ title: "First", updated_at: T1 });
-    expect(edits.canSave("x-1", "assignee")).toBe(true);
+    expect(edits.canSave("x-1", "type")).toBe(true);
   });
 
   it("a 409 panel blocks Save (Enter) until Save mine or Discard", async () => {
@@ -455,7 +446,7 @@ describe("IssueEdits", () => {
       // The refetch changed nothing: still T0.
       expect(edits.locked("x-1")).toBe(true);
       expect(edits.canEdit("x-1")).toBe(false);
-      expect(edits.open("x-1", "assignee", state.detail)).toBe(false);
+      expect(edits.open("x-1", "type", state.detail)).toBe(false);
       await expect(edits.quick("x-1", "status", "closed")).resolves.toBe(false);
       // The next refetch that lands lets them back.
       state.detail = issue({ title: "Mine", updated_at: T1 });
@@ -513,13 +504,13 @@ describe("IssueEdits", () => {
     it("skips the `except` field and an issue that is not on show", () => {
       const { edits, state } = setup();
       edits.open("x-1", "title", state.detail);
-      edits.open("x-1", "assignee", state.detail);
+      edits.open("x-1", "type", state.detail);
       state.detail = issue({ updated_at: T1 });
       edits.rebaseOpen("other-1");
       expect(edits.session("x-1", "title")?.base).toBe(T0);
       edits.rebaseOpen("x-1", "title");
       expect(edits.session("x-1", "title")?.base).toBe(T0);
-      expect(edits.session("x-1", "assignee")?.base).toBe(T1);
+      expect(edits.session("x-1", "type")?.base).toBe(T1);
     });
   });
 

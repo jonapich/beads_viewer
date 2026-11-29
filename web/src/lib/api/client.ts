@@ -296,7 +296,7 @@ export const putPriority = (id: string, priority: number) =>
   sendJSON<WriteResponse>("PUT", issueActionPath(id, "priority"), { priority } satisfies PriorityRequest);
 
 /**
- * Edits title, status, priority, assignee, type and description in one request
+ * Edits title, status, priority, type and description in one request
  * (the TUI's O editor). Rejects with ApiError 409 "conflict" when base_updated_at
  * no longer matches the issue; the data is then already reloaded, so refetch it.
  */
