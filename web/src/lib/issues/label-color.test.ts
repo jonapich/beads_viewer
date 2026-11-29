@@ -31,6 +31,9 @@ describe("labelClass", () => {
   it("keeps the dedicated look of the status and system labels", () => {
     expect(labelClass("needs-decision")).toBe("lc-need");
     expect(labelClass("needs-design")).toBe("lc-need");
+    expect(labelClass("needs-playtest")).toBe("lc-need");
+    expect(labelClass("needs-spec")).toBe("lc-need");
+    expect(systemKind("needs-playtest")).toBe("need");
     expect(labelClass("needs-signoff")).toBe("lc-sign");
     expect(labelClass("close-candidate")).toBe("lc-cc");
     expect(systemKind("health")).toBe("");

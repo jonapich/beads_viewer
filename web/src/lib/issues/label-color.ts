@@ -4,14 +4,14 @@
  * `.lc-11` classes in app.css (CSP: no style attributes, so the color lives in a class).
  * Adding or removing a hue changes which label gets which color, which is accepted.
  */
+import { AWAITING_LABELS } from "./model";
 
 /** How many `.lc-N` hue classes app.css defines. */
 export const LABEL_HUES = 12;
 
 /** Status and system labels with a meaning of their own keep a dedicated look (`.lc-need` ...). */
 const SYSTEM: Readonly<Record<string, string>> = {
-  "needs-decision": "need",
-  "needs-design": "need",
+  ...Object.fromEntries(AWAITING_LABELS.map((l) => [l, "need"])),
   "needs-signoff": "sign",
   "close-candidate": "cc",
 };

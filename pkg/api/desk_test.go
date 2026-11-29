@@ -72,7 +72,25 @@ func deskIssues() []model.Issue {
 		Status: model.StatusOpen, Priority: 3, IssueType: model.TypeTask, Labels: []string{"needs-design"},
 		CreatedAt: ts(1, 10), UpdatedAt: ts(5, 10),
 	}
-	return append(issues, ready, waiting)
+	// One bead of each other question tab, in the no-epic group: a spec question and a
+	// playtest (both ready by default), and a design question whose wait is recorded (a mock).
+	spec := model.Issue{
+		ID: "fx-scope", Title: "Define the trinket collection", Description: "Question: Which trinkets exist?\n\nOptions:\n(a) three tiers\n(b, recommended) one set",
+		Status: model.StatusOpen, Priority: 2, IssueType: model.TypeTask, Labels: []string{"needs-spec"},
+		CreatedAt: ts(1, 10), UpdatedAt: ts(6, 10),
+	}
+	playtest := model.Issue{
+		ID: "fx-feel", Title: "Play the new jump", Description: "Question: Does the jump feel right?",
+		Status: model.StatusOpen, Priority: 2, IssueType: model.TypeTask, Labels: []string{"needs-playtest"},
+		CreatedAt: ts(1, 10), UpdatedAt: ts(7, 10),
+	}
+	recorded := model.Issue{
+		ID: "fx-badge", Title: "Pick the badge style", Description: "Question: Which badge style?",
+		Status: model.StatusOpen, Priority: 2, IssueType: model.TypeTask, Labels: []string{"needs-design"},
+		CreatedAt: ts(1, 10), UpdatedAt: ts(4, 10),
+		Metadata: meta(map[string]any{"wait": "mock", "wait_note": "an HTML mock of the badges", "wait_at": "2026-03-04T09:00:00Z", "wait_by": "poet"}),
+	}
+	return append(issues, ready, waiting, spec, playtest, recorded)
 }
 
 func deskHandler(t *testing.T, issues []model.Issue, now time.Time) http.Handler {
@@ -169,7 +187,7 @@ func TestInboxEndpoint(t *testing.T) {
 func TestInboxGroupsAndDesignItems(t *testing.T) {
 	h := deskHandler(t, deskIssues(), goldenNow)
 	inbox := getJSON[agentdesk.Inbox](t, h, "/api/v1/inbox")
-	if inbox.Total != 3 || inbox.Ready != 1 || len(inbox.Groups) != 2 {
+	if inbox.Total != 6 || inbox.Ready != 3 || inbox.Waiting != 2 || len(inbox.Groups) != 2 {
 		t.Fatalf("inbox = %+v", inbox)
 	}
 	epic, none := inbox.Groups[0], inbox.Groups[1]
@@ -181,10 +199,24 @@ func TestInboxGroupsAndDesignItems(t *testing.T) {
 		style.Links[0].Kind != "mock" || style.Links[0].URL != "https://example.com/mock-receipt" || len(style.Options) != 2 {
 		t.Fatalf("ready design item = %+v", style)
 	}
-	if none.Epic != "" || len(none.Items) != 2 || none.Items[0].ID != "fx-decide" || none.Items[1].ID != "fx-logo" {
-		t.Fatalf("no-epic group = %+v", none)
+	// Ready questions first, then the others, then the waiting ones last.
+	var order []string
+	for _, it := range none.Items {
+		order = append(order, it.ID)
 	}
-	if logo := none.Items[1]; logo.ReadyToJudge || logo.WaitingOn != "a poet direction, then an HTML mock" {
+	if none.Epic != "" || !reflect.DeepEqual(order, []string{"fx-feel", "fx-scope", "fx-decide", "fx-badge", "fx-logo"}) {
+		t.Fatalf("no-epic group = %v (%+v)", order, none)
+	}
+	if feel := none.Items[0]; feel.Category != "playtest" || feel.Waiting || !feel.ReadyToJudge {
+		t.Fatalf("playtest item = %+v", feel)
+	}
+	if scope := none.Items[1]; scope.Category != "spec" || scope.Waiting {
+		t.Fatalf("spec item = %+v", scope)
+	}
+	if badge := none.Items[3]; badge.Category != "design" || !badge.Waiting || badge.Wait == nil || badge.Wait.On != "mock" || badge.WaitingOn != "an HTML mock of the badges" {
+		t.Fatalf("design item with a recorded wait = %+v", badge)
+	}
+	if logo := none.Items[4]; logo.ReadyToJudge || !logo.Waiting || logo.WaitingOn != "a poet direction, then an HTML mock" {
 		t.Fatalf("waiting design item = %+v", logo)
 	}
 }

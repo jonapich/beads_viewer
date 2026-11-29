@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { ApprovalResponse, InboxResponse, PipelineResponse, SignoffResponse, SliceMetricsResponse } from "../api/types";
 import {
   DESK_TABS,
+  EMPTY_STATE,
+  KIND_LABEL,
+  LIST_LABEL,
+  LIST_TABS,
   TAB_LABEL,
   answerSummary,
   approvalGroups,
@@ -11,15 +15,19 @@ import {
   departedIds,
   firstUnhandled,
   flatRows,
-  inboxGroups,
   isListTab,
   isLongText,
+  isQuestionTab,
   judgeLink,
+  listPartText,
   metricsCells,
   nextUnhandled,
+  openCount,
   parseTab,
   pipelineFlag,
   pipelineSummary,
+  questionCounts,
+  questionGroups,
   readyCount,
   reconcile,
   removeRow,
@@ -33,6 +41,7 @@ import {
   unhandledCount,
   type DeskGroup,
   type DeskRow,
+  type ListTab,
   type Outcomes,
 } from "./desk";
 import inbox from "../api/__fixtures__/inbox.json";
@@ -47,6 +56,7 @@ const row = (id: string, extra: Partial<DeskRow> = {}): DeskRow => ({
   kind: "decision",
   priority: 2,
   ready: false,
+  waiting: false,
   links: 0,
   noNote: false,
   ...extra,
@@ -57,7 +67,10 @@ const done = (...list: string[]): Outcomes => new Map(list.map((i) => [i, { kind
 
 describe("tabs", () => {
   it("parses only known tabs", () => {
-    expect(parseTab("inbox")).toBe("inbox");
+    expect(parseTab("decision")).toBe("decision");
+    expect(parseTab("spec")).toBe("spec");
+    expect(parseTab("design")).toBe("design");
+    expect(parseTab("playtest")).toBe("playtest");
     expect(parseTab("signoff")).toBe("signoff");
     expect(parseTab("pipeline")).toBe("pipeline");
     expect(parseTab("metrics")).toBe("metrics");
@@ -66,40 +79,82 @@ describe("tabs", () => {
     expect(parseTab(null)).toBeNull();
   });
 
-  it("lists the tabs in order: Inbox, Approval, Sign-off, Pipeline, Metrics", () => {
-    expect(DESK_TABS).toEqual(["inbox", "approval", "signoff", "pipeline", "metrics"]);
-    expect(DESK_TABS.map((t) => TAB_LABEL[t])).toEqual(["Inbox", "Approval", "Sign-off", "Pipeline", "Metrics"]);
+  it("has no Inbox: an old ?tab=inbox link opens the default tab", () => {
+    expect(parseTab("inbox")).toBeNull();
+    expect(DESK_TABS as readonly string[]).not.toContain("inbox");
+  });
+
+  it("lists the tabs in order: Decision, Spec, Design, Playtest, Approval, Sign-off, Pipeline, Metrics", () => {
+    expect(DESK_TABS).toEqual(["decision", "spec", "design", "playtest", "approval", "signoff", "pipeline", "metrics"]);
+    expect(DESK_TABS.map((t) => TAB_LABEL[t])).toEqual(["Decision", "Spec", "Design", "Playtest", "Approval", "Sign-off", "Pipeline", "Metrics"]);
     expect(parseTab("approval")).toBe("approval");
   });
 
-  it("opens on the inbox, else the approvals, else the sign-offs, else the inbox", () => {
-    expect(defaultTab(3, 4, 2)).toBe("inbox");
-    expect(defaultTab(1, 0, 0)).toBe("inbox");
-    expect(defaultTab(0, 4, 2)).toBe("approval");
-    expect(defaultTab(0, 1, 0)).toBe("approval");
-    expect(defaultTab(0, 0, 2)).toBe("signoff");
-    expect(defaultTab(0, 0, 0)).toBe("inbox");
-    expect(defaultTab(0, null, 2)).toBe("signoff");
-    expect(defaultTab(0, 3, null)).toBe("approval");
-    expect(defaultTab(0, null, null)).toBe("inbox");
-    expect(defaultTab(null, 5, 5)).toBe("inbox"); // not loaded yet: the inbox stands in
+  it("opens on the first list tab, in tab order, with something to do", () => {
+    const counts = (o: Partial<Record<ListTab, number | null>>): Record<ListTab, number | null> => ({
+      decision: 0,
+      spec: 0,
+      design: 0,
+      playtest: 0,
+      approval: 0,
+      signoff: 0,
+      ...o,
+    });
+    expect(defaultTab(counts({ decision: 3, design: 1, approval: 4, signoff: 2 }))).toBe("decision");
+    expect(defaultTab(counts({ spec: 2, design: 1 }))).toBe("spec");
+    expect(defaultTab(counts({ design: 1, playtest: 5 }))).toBe("design");
+    expect(defaultTab(counts({ playtest: 5, approval: 4, signoff: 2 }))).toBe("playtest");
+    expect(defaultTab(counts({ approval: 4, signoff: 2 }))).toBe("approval");
+    expect(defaultTab(counts({ signoff: 2 }))).toBe("signoff");
+  });
+
+  it("opens on Decision when every count is 0 or unknown", () => {
+    expect(defaultTab({ decision: 0, spec: 0, design: 0, playtest: 0, approval: 0, signoff: 0 })).toBe("decision");
+    expect(defaultTab({ decision: null, spec: null, design: null, playtest: null, approval: null, signoff: null })).toBe("decision");
+    expect(defaultTab({ decision: 0, spec: 0, design: null, playtest: 0, approval: null, signoff: 0 })).toBe("decision");
+    // An unknown count is skipped, not taken for a count above 0.
+    expect(defaultTab({ decision: null, spec: 0, design: 0, playtest: 0, approval: 0, signoff: 3 })).toBe("signoff");
   });
 });
-
 describe("rows from the API", () => {
-  it("maps the inbox fixture: kinds, ready flag, waiting-on and links", () => {
-    const groups = inboxGroups(inbox as InboxResponse);
+  it("maps the design tab of the inbox fixture: the ready row, then the waiting ones last, with their wait-on text", () => {
+    const groups = questionGroups(inbox as InboxResponse, "design");
     expect(groups.map((g) => g.epic)).toEqual(["fx-epic", ""]);
     expect(groups[0]?.title).toBe("Checkout epic");
-    const [style] = groups[0]?.rows ?? [];
-    expect(style).toMatchObject({ id: "fx-style", kind: "design", ready: true, links: 1, priority: 1 });
-    const none = groups[1]?.rows ?? [];
-    expect(none[0]).toMatchObject({ id: "fx-decide", kind: "decision", ready: false, links: 0 });
-    expect(none[1]).toMatchObject({ id: "fx-logo", kind: "design", ready: false });
-    expect(none[1]?.waitingOn).toBe("a poet direction, then an HTML mock");
     expect(groups[1]?.title).toBeUndefined();
+    const [style] = groups[0]?.rows ?? [];
+    expect(style).toMatchObject({ id: "fx-style", kind: "design", ready: true, waiting: false, links: 1, priority: 1 });
+    const rest = groups[1]?.rows ?? [];
+    expect(rest.map((r) => r.id)).toEqual(["fx-badge", "fx-logo"]); // the server's order
+    expect(rest[0]).toMatchObject({ kind: "design", ready: false, waiting: true, waitingOn: "an HTML mock of the badges" });
+    expect(rest[1]).toMatchObject({ ready: false, waiting: true, waitingOn: "a poet direction, then an HTML mock" });
   });
 
+  it("keeps only the items of one category and drops the groups left empty", () => {
+    const resp = inbox as InboxResponse;
+    const ids = (c: "decision" | "spec" | "design" | "playtest") => flatRows(questionGroups(resp, c)).map((r) => r.id);
+    expect(ids("decision")).toEqual(["fx-decide"]);
+    expect(ids("spec")).toEqual(["fx-scope"]);
+    expect(ids("playtest")).toEqual(["fx-feel"]);
+    expect(ids("design")).toEqual(["fx-style", "fx-badge", "fx-logo"]);
+    // The playtest item sits in the no-epic group only: the epic group is gone.
+    expect(questionGroups(resp, "playtest").map((g) => g.epic)).toEqual([""]);
+    expect(questionGroups(resp, "decision").map((g) => g.epic)).toEqual([""]);
+    // Every item lands in exactly one tab.
+    expect((["decision", "spec", "design", "playtest"] as const).flatMap(ids)).toHaveLength(resp.total);
+    expect(questionGroups({ total: 0, ready_to_judge: 0, waiting: 0, groups: [] }, "decision")).toEqual([]);
+  });
+
+  it("marks a playtest and a spec row ready by default without a 'ready to judge' flag", () => {
+    const resp = inbox as InboxResponse;
+    expect(flatRows(questionGroups(resp, "playtest"))[0]).toMatchObject({ id: "fx-feel", kind: "playtest", ready: false, waiting: false });
+    expect(flatRows(questionGroups(resp, "spec"))[0]).toMatchObject({ id: "fx-scope", kind: "spec", ready: false, waiting: false });
+    expect(flatRows(questionGroups(resp, "decision"))[0]).toMatchObject({ id: "fx-decide", kind: "decision", links: 0 });
+  });
+
+  it("counts the questions the user can act on per category, waiting ones left out", () => {
+    expect(questionCounts(inbox as InboxResponse)).toEqual({ decision: 1, spec: 1, design: 1, playtest: 1 });
+  });
   it("maps the sign-off fixture", () => {
     const groups = signoffGroups(signoff as SignoffResponse);
     const rows = flatRows(groups);
@@ -273,6 +328,23 @@ describe("selection and auto-advance", () => {
     const rows = [row("a", { ready: true }), row("b", { ready: true }), row("c")];
     expect(readyCount(rows, done("b"))).toBe(1);
   });
+
+  it("counts what is left in a tab: not handled and not waiting", () => {
+    const gs: DeskGroup[] = [{ epic: "e1", rows: [row("a"), row("b", { waiting: true }), row("c")] }, { epic: "", rows: [row("d", { waiting: true })] }];
+    expect(openCount(gs, done())).toBe(2);
+    expect(openCount(gs, done("a"))).toBe(1);
+    expect(openCount(gs, done("a", "c"))).toBe(0);
+    expect(openCount([], done())).toBe(0);
+  });
+
+  it("Skip is nextUnhandled: it moves on without marking anything, and finds nothing on the last row", () => {
+    const gs = [group("e1", "a", "b"), group("", "c")];
+    expect(nextUnhandled(gs, "a", done())).toBe("b");
+    expect(nextUnhandled(gs, "b", done())).toBe("c"); // across groups
+    expect(nextUnhandled(gs, "c", done())).toBe("b"); // the last row: the nearest one above
+    expect(nextUnhandled([group("e1", "a")], "a", done())).toBeNull(); // nothing else: the view says so
+    expect(nextUnhandled(gs, "c", done("a", "b"))).toBeNull();
+  });
 });
 
 describe("pane helpers", () => {
@@ -302,54 +374,103 @@ describe("pane helpers", () => {
     expect(isLongText("x".repeat(601))).toBe(true);
   });
 
-  it("builds the summary line", () => {
-    expect(summaryParts({ inbox: 3, approval: 4, ready: 1, signoff: 2 }).map((p) => `${p.n} ${p.text} ${p.tab}`)).toEqual([
-      "3 questions await you inbox",
+  const counts = (o: Partial<Record<ListTab, number>> = {}): Record<ListTab, number> => ({ decision: 0, spec: 0, design: 0, playtest: 0, approval: 0, signoff: 0, ...o });
+  const line = (c: Parameters<typeof summaryParts>[0]) => summaryParts(c).map((p) => `${p.n} ${p.text} ${p.tab}`);
+
+  it("builds the summary line: one part for each list tab with something in it, in tab order", () => {
+    expect(line({ counts: counts({ decision: 2, design: 1, playtest: 3, approval: 4, signoff: 2 }) })).toEqual([
+      "2 decisions await you decision",
+      "1 design to review design",
+      "3 playtests playtest",
       "4 beads await approval approval",
-      "1 ready to judge inbox",
       "2 sign-offs pending signoff",
     ]);
-    expect(summaryParts({ inbox: 1, approval: 1, ready: 0, signoff: 1 }).map((p) => p.text)).toEqual([
-      "question awaits you",
-      "bead awaits approval",
-      "sign-off pending",
+    expect(line({ counts: counts({ decision: 1, spec: 1, playtest: 1, approval: 1, signoff: 1 }) })).toEqual([
+      "1 decision awaits you decision",
+      "1 spec to define spec",
+      "1 playtest playtest",
+      "1 bead awaits approval approval",
+      "1 sign-off pending signoff",
     ]);
-    const withPipe = summaryParts({ inbox: 0, approval: 0, ready: 0, signoff: 0, pipeline: { total: 4, stale: 1 } });
-    expect(withPipe.at(-1)).toEqual({ n: 4, text: "in progress (1 stale)", tab: "pipeline" });
-    expect(summaryParts({ inbox: 0, approval: 0, ready: 0, signoff: 0, pipeline: { total: 2, stale: 0 } }).at(-1)?.text).toBe("in progress");
-    expect(summaryParts({ inbox: 0, approval: 0, ready: 0, signoff: 0, pipeline: null }).some((p) => p.tab === "pipeline")).toBe(false);
   });
 
-  it("leaves the approval part out when nothing awaits approval", () => {
-    expect(summaryParts({ inbox: 2, approval: 0, ready: 0, signoff: 1 }).some((p) => p.tab === "approval")).toBe(false);
+  it("says 'Nothing awaits you', not a link, when every list tab is empty", () => {
+    expect(summaryParts({ counts: counts() })).toEqual([{ n: null, text: "Nothing awaits you", tab: null }]);
+    const withPipe = summaryParts({ counts: counts(), pipeline: { total: 4, stale: 1 } });
+    expect(withPipe.map((p) => p.text)).toEqual(["Nothing awaits you", "in progress (1 stale)"]);
+  });
+
+  it("ends with the pipeline's part once it has loaded", () => {
+    const withPipe = summaryParts({ counts: counts({ design: 1 }), pipeline: { total: 4, stale: 1 } });
+    expect(withPipe.at(-1)).toEqual({ n: 4, text: "in progress (1 stale)", tab: "pipeline" });
+    expect(summaryParts({ counts: counts(), pipeline: { total: 2, stale: 0 } }).at(-1)?.text).toBe("in progress");
+    expect(summaryParts({ counts: counts({ design: 1 }), pipeline: null }).some((p) => p.tab === "pipeline")).toBe(false);
+  });
+
+  it("leaves out the parts with nothing to say", () => {
+    expect(summaryParts({ counts: counts({ decision: 2, signoff: 1 }) }).map((p) => p.tab)).toEqual(["decision", "signoff"]);
+  });
+
+  it("words each list tab's part and its empty state", () => {
+    expect(LIST_TABS.map((t) => listPartText(t, 2))).toEqual([
+      "decisions await you",
+      "specs to define",
+      "designs to review",
+      "playtests",
+      "beads await approval",
+      "sign-offs pending",
+    ]);
+    expect(EMPTY_STATE.decision).toEqual({ heading: "No decision awaits you", body: "No open bead carries needs-decision." });
+    expect(EMPTY_STATE.design).toEqual({ heading: "No design to review", body: "No open bead carries needs-design." });
+    expect(EMPTY_STATE.playtest).toEqual({ heading: "Nothing to playtest", body: "No open bead carries needs-playtest." });
+    expect(EMPTY_STATE.spec.body).toBe("No open bead carries needs-spec.");
+    expect(LIST_TABS.map((t) => LIST_LABEL[t])).toEqual(["Decisions", "Specs", "Designs", "Playtests", "Pending approvals", "Pending sign-offs"]);
+    expect(KIND_LABEL.playtest).toBe("Playtest");
   });
 });
 
 describe("nav badge", () => {
-  it("adds the questions, the approvals and the sign-offs, 0 until meta arrived", () => {
-    expect(badgeCount({ awaiting: 3, approval_pending: 4, signoff_pending: 2 })).toBe(9);
-    expect(badgeCount({ awaiting: 0, approval_pending: 0, signoff_pending: 0 })).toBe(0);
-    expect(badgeCount({ awaiting: 0, approval_pending: 2, signoff_pending: 0 })).toBe(2);
+  const q = (o: Partial<Record<"decision" | "spec" | "design" | "playtest", number>>) => ({ decision: 0, spec: 0, design: 0, playtest: 0, ...o });
+
+  it("adds the ready questions, the approvals and the sign-offs, 0 until meta arrived", () => {
+    expect(badgeCount({ questions: q({ decision: 2, design: 1, playtest: 3 }), approval_pending: 4, signoff_pending: 2 })).toBe(12);
+    expect(badgeCount({ questions: q({}), approval_pending: 0, signoff_pending: 0 })).toBe(0);
+    expect(badgeCount({ questions: q({ spec: 1 }), approval_pending: 2, signoff_pending: 0 })).toBe(3);
     expect(badgeCount(null)).toBe(0);
     expect(badgeCount(undefined)).toBe(0);
   });
 
-  it("titles it with all three counts", () => {
-    expect(badgeTitle({ awaiting: 3, approval_pending: 4, signoff_pending: 2 })).toBe("3 questions · 4 approvals · 2 sign-offs");
-    expect(badgeTitle({ awaiting: 1, approval_pending: 1, signoff_pending: 1 })).toBe("1 question · 1 approval · 1 sign-off");
+  it("leaves waiting questions out", () => {
+    expect(badgeCount({ questions: { ...q({ decision: 1 }), waiting: 7 }, approval_pending: 0, signoff_pending: 0 })).toBe(1);
+  });
+
+  it("reads a server without the question counts as zero", () => {
+    expect(badgeCount({ approval_pending: 1, signoff_pending: 1 })).toBe(2);
+  });
+
+  it("titles it with the parts above 0", () => {
+    expect(badgeTitle({ questions: q({ decision: 2, design: 1 }), approval_pending: 0, signoff_pending: 3 })).toBe("2 decisions · 1 design · 3 sign-offs");
+    expect(badgeTitle({ questions: q({ playtest: 1, spec: 2 }), approval_pending: 1, signoff_pending: 1 })).toBe("2 specs · 1 playtest · 1 approval · 1 sign-off");
+    expect(badgeTitle({ questions: q({}), approval_pending: 0, signoff_pending: 0 })).toBe("Nothing awaits you");
+    expect(badgeTitle(null)).toBe("Nothing awaits you");
   });
 });
 
 describe("tab kinds", () => {
   it("separates the tabs you act on from the tables you look at", () => {
-    expect(isListTab("inbox")).toBe(true);
-    expect(isListTab("approval")).toBe(true);
-    expect(isListTab("signoff")).toBe(true);
+    for (const t of ["decision", "spec", "design", "playtest", "approval", "signoff"] as const) expect(isListTab(t)).toBe(true);
     expect(isListTab("pipeline")).toBe(false);
     expect(isListTab("metrics")).toBe(false);
+    expect(LIST_TABS).toEqual(["decision", "spec", "design", "playtest", "approval", "signoff"]);
+  });
+
+  it("tells the question tabs from the gates", () => {
+    expect(isQuestionTab("playtest")).toBe(true);
+    expect(isQuestionTab("approval")).toBe(false);
+    expect(isQuestionTab("signoff")).toBe(false);
+    expect(isQuestionTab("pipeline")).toBe(false);
   });
 });
-
 describe("pipeline", () => {
   const NOW = Date.parse("2026-03-10T12:00:00Z");
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../api/__fixtures__/issues-tree.json";
 import type { IssuesResponse } from "../api/types";
-import { awaitsSignoff, buildIndex, canAnswer, displayStatus, isBlockedAny, needsAnswer } from "./model";
+import { AWAITING_LABELS, awaitsSignoff, buildIndex, canAnswer, displayStatus, isBlockedAny, needsAnswer } from "./model";
 import { mkItem, mkResponse } from "./test-helpers";
 
 const fx: IssuesResponse = fixture;
@@ -58,6 +58,8 @@ describe("status helpers", () => {
     expect(isBlockedAny(mkItem("a", { blocked: true }))).toBe(true);
     expect(isBlockedAny(mkItem("a", { blocked: true, status: "closed" }))).toBe(false);
     expect(needsAnswer(mkItem("a", { labels: ["needs-design"] }))).toBe(true);
+    expect(needsAnswer(mkItem("a", { labels: ["needs-playtest"] }))).toBe(true);
+    expect(needsAnswer(mkItem("a", { labels: ["needs-spec"] }))).toBe(true);
     expect(needsAnswer(mkItem("a", { labels: ["needs-signoff"] }))).toBe(false);
     expect(awaitsSignoff(mkItem("a", { status: "closed", signoff: "pending" }))).toBe(true);
     expect(awaitsSignoff(mkItem("a", { status: "open", signoff: "pending" }))).toBe(false);
@@ -73,9 +75,15 @@ describe("write gating helpers", () => {
     expect(awaitsSignoff(mkItem("a", { status: "in_progress", signoff: "pending" }))).toBe(false);
   });
 
-  it("canAnswer: an open issue labelled needs-decision or needs-design", () => {
+  it("lists the awaiting labels, one per desk question tab", () => {
+    expect(AWAITING_LABELS).toEqual(["needs-decision", "needs-spec", "needs-design", "needs-playtest"]);
+  });
+
+  it("canAnswer: an open issue labelled with an awaiting label", () => {
     expect(canAnswer(mkItem("a", { labels: ["needs-decision"] }))).toBe(true);
     expect(canAnswer(mkItem("a", { labels: ["x", "needs-design"], status: "in_progress" }))).toBe(true);
+    expect(canAnswer(mkItem("a", { labels: ["needs-playtest"] }))).toBe(true);
+    expect(canAnswer(mkItem("a", { labels: ["needs-spec"] }))).toBe(true);
     expect(canAnswer(mkItem("a", { labels: ["needs-signoff"] }))).toBe(false);
     expect(canAnswer(mkItem("a"))).toBe(false);
   });

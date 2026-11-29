@@ -13,17 +13,33 @@ const sliceMetricsEmpty = fixture("slice-metrics-empty.json");
 
 const json = (body: string, etag: string) => ({ status: 200, contentType: "application/json", headers: { ETag: etag }, body });
 
-/** meta.counts.awaiting + approval_pending + signoff_pending, as the nav badge counts them. */
+/** The ready questions (waiting ones left out) + approval_pending + signoff_pending of /meta, as the nav badge counts them. */
 async function badgeTotal(page: Page, base: string): Promise<number> {
   const meta = (await (await page.request.get(base + "/api/v1/meta")).json()) as {
-    counts: { awaiting: number; approval_pending: number; signoff_pending: number };
+    counts: { questions: { decision: number; spec: number; design: number; playtest: number }; approval_pending: number; signoff_pending: number };
   };
-  return meta.counts.awaiting + meta.counts.approval_pending + meta.counts.signoff_pending;
+  const q = meta.counts.questions;
+  return q.decision + q.spec + q.design + q.playtest + meta.counts.approval_pending + meta.counts.signoff_pending;
 }
+
+/** The requests that are not a GET (a write), collected from now on. */
+function collectWrites(page: Page): string[] {
+  const writes: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() !== "GET") writes.push(`${r.method()} ${r.url()}`);
+  });
+  return writes;
+}
+
+/** The toast area: Skip says "Nothing else in <tab>." there when no other row is left. */
+const toastArea = (page: Page) => page.getByRole("log", { name: "Notifications" });
 
 /** The POST of the approve-all request, started before the click so the response is not missed. */
 const approveAllResponse = (page: Page) =>
   page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/approval/approve");
+
+/** A tab button of the desk (not a list row, whose name starts with its kind chip). */
+const tabButton = (page: Page, name: RegExp) => page.locator(".seg").getByRole("button", { name });
 
 const deskLink = (page: Page) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Agent desk/ });
 
@@ -43,17 +59,27 @@ test.describe("agent desk", () => {
     expect(await page.evaluate(() => history.length)).toBe(entries + 1);
   });
 
-  test("the nav badge counts questions, approvals and sign-offs, and the desk opens on the Inbox", async ({ page, rw, tracker: { ids } }) => {
+  test("the nav badge counts the ready questions, approvals and sign-offs, and the desk opens on the Decision tab", async ({ page, rw, tracker: { ids } }) => {
     const total = await badgeTotal(page, rw.base);
-    expect(total).toBeGreaterThanOrEqual(9); // deskA, deskB, deskSignoff and the six pending approvals at least
+    // deskA, deskB, deskSpec, the two playtests, deskSignoff and the six pending approvals at least; the waiting design question is left out.
+    expect(total).toBeGreaterThanOrEqual(12);
     await expect(deskLink(page).locator(".badge")).toHaveText(String(total));
+    await expect(deskLink(page).locator(".badge")).toHaveAttribute("title", /decisions? · .*1 spec · 2 playtests · \d+ approvals · \d+ sign-offs?$/);
 
     await deskLink(page).click();
-    await expect(page).toHaveURL(/\/desk\?tab=inbox&id=/);
+    await expect(page).toHaveURL(/\/desk\?tab=decision&id=/);
     await expect(page.getByRole("heading", { level: 1, name: "Agent desk" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-pressed", "true");
-    // Five tabs, in this order.
-    await expect(page.locator(".seg button")).toHaveText([/^Inbox/, /^Approval/, /^Sign-off/, /^Pipeline/, /^Metrics/]);
+    await expect(tabButton(page, /^Decision/)).toHaveAttribute("aria-pressed", "true");
+    // Eight tabs, in this order, and no Inbox.
+    await expect(page.locator(".seg button")).toHaveText([/^Decision/, /^Spec/, /^Design/, /^Playtest/, /^Approval/, /^Sign-off/, /^Pipeline/, /^Metrics/]);
+    await expect(tabButton(page, /^Inbox/)).toHaveCount(0);
+    // Each question tab counts what the user can act on: the design question waits for its mock, so it is not counted.
+    await expect(tabButton(page, /^Spec/).locator(".n")).toHaveText("1");
+    await expect(tabButton(page, /^Design/).locator(".n")).toHaveText("0");
+    await expect(tabButton(page, /^Playtest/).locator(".n")).toHaveText("2");
+    // Each part of the summary line links to its tab.
+    await expect(page.locator(".summary").getByRole("button", { name: /1 spec to define/ })).toBeVisible();
+    await expect(page.locator(".summary").getByRole("button", { name: /2 playtests/ })).toBeVisible();
     await expect(page.locator(`[data-row="${ids.deskA}"]`)).toBeVisible();
     await expect(page.locator(`[data-row="${ids.deskB}"]`)).toBeVisible();
     // The selected row's pane has the answer form.
@@ -65,9 +91,114 @@ test.describe("agent desk", () => {
     await expect(page.getByRole("link", { name: /^Open issue/ })).toHaveCount(0);
   });
 
-  test("Inbox: answering marks the row and advances at once, and the row leaves after the linger", async ({ page, rw, tracker }) => {
+  test("an old ?tab=inbox link opens the default tab", async ({ page, rw }) => {
+    await page.goto(`${rw.base}/desk?tab=inbox`);
+    await expect(page).toHaveURL(/\/desk\?tab=decision&id=/);
+    await expect(tabButton(page, /^Decision/)).toHaveAttribute("aria-pressed", "true");
+    await expect(tabButton(page, /^Inbox/)).toHaveCount(0);
+  });
+
+  test("each question tab lists only its own category, named by its chip and its list label", async ({ page, rw, tracker: { ids } }) => {
+    await page.goto(`${rw.base}/desk?tab=spec`);
+    const spec = page.locator("[data-desk-list]");
+    await expect(spec.getByRole("group", { name: "Specs" })).toBeVisible();
+    await expect(spec.locator("[data-row]")).toHaveCount(1);
+    await expect(spec.locator(`[data-row="${ids.deskSpec}"] .kt`)).toHaveText("Spec");
+
+    await tabButton(page, /^Playtest/).click();
+    await expect(page).toHaveURL(/tab=playtest/);
+    const list = page.locator("[data-desk-list]");
+    await expect(list.getByRole("group", { name: "Playtests" })).toBeVisible();
+    await expect(list.locator("[data-row]")).toHaveCount(2);
+    await expect(list.locator(`[data-row="${ids.deskPlaytest}"] .kt`)).toHaveText("Playtest");
+    await expect(list.locator(`[data-row="${ids.deskA}"]`)).toHaveCount(0);
+    await expect(page.locator(".pane .kt")).toHaveText("Playtest");
+  });
+
+  test("Skip on the Decision tab moves to another row and writes nothing", async ({ page, rw, tracker: { ids } }) => {
+    const writes = collectWrites(page);
+    await page.goto(`${rw.base}/desk?tab=decision&id=${ids.deskB}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskB);
+    await pane.getByRole("button", { name: "Skip" }).click();
+    await expect(pane).not.toHaveAttribute("data-pane", ids.deskB);
+    const skipped = page.locator(`[data-row="${ids.deskB}"]`);
+    await expect(skipped).toBeVisible(); // skipped, not handled
+    await expect(skipped).not.toContainText("Answered");
+    expect(writes).toEqual([]);
+  });
+
+  test("Skip on the only row of a tab says there is nothing else, and writes nothing", async ({ page, rw, tracker: { ids } }) => {
+    const writes = collectWrites(page);
+    await page.goto(`${rw.base}/desk?tab=spec&id=${ids.deskSpec}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskSpec);
+    await pane.getByRole("button", { name: "Skip" }).click();
+    await expect(toastArea(page)).toContainText("Nothing else in Spec.");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskSpec); // the selection stays
+    expect(writes).toEqual([]);
+  });
+
+  test("Skip on the Design tab: the waiting question is the only row, so there is nothing else", async ({ page, rw, tracker: { ids } }) => {
+    const writes = collectWrites(page);
+    await page.goto(`${rw.base}/desk?tab=design&id=${ids.deskDesign}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskDesign);
+    await pane.getByRole("button", { name: "Skip" }).click();
+    await expect(toastArea(page)).toContainText("Nothing else in Design.");
+    expect(writes).toEqual([]);
+  });
+
+  test("Skip on the Playtest tab moves to the other playtest and writes nothing", async ({ page, rw, tracker: { ids } }) => {
+    const writes = collectWrites(page);
+    await page.goto(`${rw.base}/desk?tab=playtest&id=${ids.deskPlaytest}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskPlaytest);
+    await pane.getByRole("button", { name: "Skip" }).click();
+    await expect(pane).toHaveAttribute("data-pane", ids.deskPlaytestB);
+    await expect(page.locator(`[data-row="${ids.deskPlaytest}"]`)).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+
+  test("Sign-off: Skip moves to another pending sign-off and writes nothing", async ({ page, rw, tracker: { ids } }) => {
+    const writes = collectWrites(page);
+    await page.goto(`${rw.base}/desk?tab=signoff&id=${ids.captured}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", ids.captured);
+    await pane.getByRole("button", { name: "Skip" }).click();
+    await expect(pane).not.toHaveAttribute("data-pane", ids.captured);
+    await expect(page.locator(`[data-row="${ids.captured}"]`)).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+
+  test("Playtest: answering marks the row, advances, removes needs-playtest and drops the nav badge", async ({ page, rw, tracker }) => {
+    const { deskPlaytest, deskPlaytestB } = tracker.ids;
+    const before = await badgeTotal(page, rw.base);
+    await page.goto(`${rw.base}/desk?tab=playtest&id=${deskPlaytest}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", deskPlaytest);
+    await expect(pane.locator(".kt")).toHaveText("Playtest");
+    await expect(pane).toContainText("Needs your playtest");
+    expect(tracker.show(deskPlaytest).labels).toContain("needs-playtest");
+
+    await pane.getByRole("radio", { name: /Go ahead/ }).click();
+    const post = writeResponse(page, "POST", deskPlaytest, "/answer");
+    await page.getByRole("button", { name: "Post answer" }).click();
+
+    // Before the POST has an answer: the row says Answered and the selection has moved on to the other playtest.
+    const answered = page.locator(`[data-row="${deskPlaytest}"]`);
+    await expect(answered).toContainText("Answered");
+    await expect(answered).toContainText("(a) Go ahead");
+    await expect(page.locator(".pane")).toHaveAttribute("data-pane", deskPlaytestB);
+
+    expect((await post).status()).toBe(200);
+    expect(tracker.show(deskPlaytest).labels ?? []).not.toContain("needs-playtest");
+    await expect(answered).toHaveCount(0); // lingered, then left
+    await expect(deskLink(page).locator(".badge")).toHaveText(String(before - 1));
+  });
+  test("Decision: answering marks the row and advances at once, and the row leaves after the linger", async ({ page, rw, tracker }) => {
     const { deskA } = tracker.ids;
-    await page.goto(`${rw.base}/desk?tab=inbox&id=${deskA}`);
+    await page.goto(`${rw.base}/desk?tab=decision&id=${deskA}`);
     const pane = page.locator(".pane");
     await expect(pane).toHaveAttribute("data-pane", deskA);
     await expect(pane.getByRole("heading", { level: 2 })).toHaveText("Desk question one");
@@ -108,11 +239,14 @@ test.describe("agent desk", () => {
     await expect(selected).toHaveCount(1);
   });
 
-  test("Inbox: a design question with no mock yet says so and can still be answered", async ({ page, rw, tracker }) => {
+  test("Design: a question with no mock yet is listed as waiting, says so and can still be answered", async ({ page, rw, tracker }) => {
     const { deskDesign } = tracker.ids;
-    await page.goto(`${rw.base}/desk?tab=inbox&id=${deskDesign}`);
+    await page.goto(`${rw.base}/desk?tab=design&id=${deskDesign}`);
     const pane = page.locator(".pane");
     await expect(pane).toHaveAttribute("data-pane", deskDesign);
+    await expect(pane.locator(".kt")).toHaveText("Design");
+    await expect(page.locator(`[data-desk-list] [data-row="${deskDesign}"]`)).toContainText("Waiting on: an HTML mock of both layouts");
+    await expect(tabButton(page, /^Design/).locator(".n")).toHaveText("0"); // waiting: not counted
     await expect(pane.getByRole("status").filter({ hasText: "No mock or artifact is attached" })).toContainText("waiting on: an HTML mock of both layouts");
 
     // The notice is information, not a lock: the form works as it does on the issue page.
@@ -357,7 +491,7 @@ test.describe("agent desk", () => {
 test.describe("agent desk, read-only tracker", () => {
   test("the form is disabled and the page says why", async ({ page, ro, tracker: { ids } }) => {
     await ro.signIn(page);
-    await page.goto(`${ro.base}/desk?tab=inbox&id=${ids.deskB}`);
+    await page.goto(`${ro.base}/desk?tab=decision&id=${ids.deskB}`);
     await expect(page.locator(".pane")).toHaveAttribute("data-pane", ids.deskB);
     await expect(page.getByRole("button", { name: "Post answer" })).toBeDisabled();
     await expect(page.locator("div.notice")).toBeVisible();

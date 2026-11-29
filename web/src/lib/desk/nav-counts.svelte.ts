@@ -3,13 +3,14 @@ import { POLL_MS } from "../issues/feed.svelte";
 import { live, onLive } from "../live.svelte";
 
 /**
- * The agent desk badge in the nav: questions awaiting the user plus approvals and sign-offs pending, from
+ * The agent desk badge in the nav: the questions the user can act on (meta.counts.questions, per
+ * category; the waiting ones are left out) plus approvals and sign-offs pending, from
  * meta.counts, so no page has to load the desk lists for it. It is started once by App and
  * follows the live stream like a view does: one conditional /meta refetch per event, and a poll
  * every POLL_MS while the stream is connecting or down.
  */
 export const navCounts = $state({
-  awaiting: 0,
+  questions: { decision: 0, spec: 0, design: 0, playtest: 0, waiting: 0 },
   approval_pending: 0,
   signoff_pending: 0,
   /** /meta has answered at least once. */
@@ -49,7 +50,8 @@ export function startNavCounts(): () => void {
       if (ac.signal.aborted) return false;
       if (r) {
         etag = r.etag;
-        navCounts.awaiting = r.data.counts?.awaiting ?? 0;
+        const q = r.data.counts?.questions;
+        navCounts.questions = { decision: q?.decision ?? 0, spec: q?.spec ?? 0, design: q?.design ?? 0, playtest: q?.playtest ?? 0, waiting: q?.waiting ?? 0 };
         navCounts.approval_pending = r.data.counts?.approval_pending ?? 0;
         navCounts.signoff_pending = r.data.counts?.signoff_pending ?? 0;
         appCaps.files = r.data.capabilities?.files ?? false;

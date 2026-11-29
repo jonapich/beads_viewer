@@ -21,12 +21,19 @@
 
   let { id, issueTitle, decision, actions, readOnly, busy: busyProp, onwrite }: Props = $props();
 
+  /** The card's title by awaiting label; needs-decision (and anything unknown) reads "Needs your decision". */
+  const TITLE: Record<string, string> = {
+    "needs-spec": "Needs your spec decision",
+    "needs-design": "Needs your design review",
+    "needs-playtest": "Needs your playtest",
+  };
+
   // The page passes its combined busy state (a field edit in flight counts too).
   const busy = $derived(busyProp ?? actions.isBusy(id));
 </script>
 
 <NeedsCard tone="accent" label="Decision" sub={decision.waiting_on ? `Waiting on: ${decision.waiting_on}` : undefined}>
-  {#snippet title()}{decision.label === "needs-design" ? "Needs your design review" : "Needs your decision"}{/snippet}
+  {#snippet title()}{TITLE[decision.label] ?? "Needs your decision"}{/snippet}
   <p class="q"><InlineText src={decision.question ?? issueTitle} /></p>
   <!-- The shared decision form (beads-c2o.19): the same component and wiring as the peek drawer. -->
   <DecisionForm

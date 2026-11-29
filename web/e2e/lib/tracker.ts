@@ -32,6 +32,11 @@ export interface Manifest {
   deskB: string;
   /** "Desk design question": needs-design with no mock attached; the desk must still let the user answer it. */
   deskDesign: string;
+  /** "Desk spec question": needs-spec; the only row of the desk Spec tab (the Skip-on-the-last-row target). */
+  deskSpec: string;
+  /** "Desk playtest question" and "Desk playtest two": needs-playtest; the Playtest tab's two rows (A is the answer target, both the Skip targets). */
+  deskPlaytest: string;
+  deskPlaytestB: string;
   /** "Desk sign-off target": closed and awaiting sign-off; the desk approve target. */
   deskSignoff: string;
   /** "Claimed target": claimed, stage code; the only row of the desk Pipeline tab. */
@@ -71,6 +76,9 @@ export const TITLES: Record<keyof Manifest, string> = {
   deskA: "Desk question one",
   deskB: "Desk question two",
   deskDesign: "Desk design question",
+  deskSpec: "Desk spec question",
+  deskPlaytest: "Desk playtest question",
+  deskPlaytestB: "Desk playtest two",
   deskSignoff: "Desk sign-off target",
   claimed: "Claimed target",
   sliced: "Sliced target",
@@ -250,6 +258,9 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   const deskA = create(TITLES.deskA, "--type", "task", "--label", "needs-decision", "--description", DESK_DESCRIPTION("Ship the beta this week?"));
   const deskB = create(TITLES.deskB, "--type", "task", "--label", "needs-decision", "--description", DESK_DESCRIPTION("Rename the export flag?"));
   const deskDesign = create(TITLES.deskDesign, "--type", "task", "--label", "needs-design", "--description", DESK_DESIGN_DESCRIPTION);
+  const deskSpec = create(TITLES.deskSpec, "--type", "task", "--label", "needs-spec", "--description", DESK_DESCRIPTION("Which trinkets exist?"));
+  const deskPlaytest = create(TITLES.deskPlaytest, "--type", "task", "--label", "needs-playtest", "--description", DESK_DESCRIPTION("Does the new jump feel right?"));
+  const deskPlaytestB = create(TITLES.deskPlaytestB, "--type", "task", "--label", "needs-playtest", "--description", DESK_DESCRIPTION("Is the second level too long?"));
   const deskSignoff = create(TITLES.deskSignoff, "--type", "task", "--label", "needs-signoff");
   const claimed = create(TITLES.claimed, "--type", "task");
   const sliced = create(TITLES.sliced, "--type", "task", "--metadata", SLICE_METADATA);
@@ -303,6 +314,9 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
     deskA,
     deskB,
     deskDesign,
+    deskSpec,
+    deskPlaytest,
+    deskPlaytestB,
     deskSignoff,
     claimed,
     sliced,

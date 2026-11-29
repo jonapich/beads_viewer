@@ -15,6 +15,14 @@ describe("Toasts", () => {
     expect(t.items).toHaveLength(0);
   });
 
+  it("shows an info toast for as long as a success one", () => {
+    const t = new Toasts();
+    t.push("info", "Nothing else in Design.");
+    expect(t.items.map((i) => i.kind)).toEqual(["info"]);
+    vi.advanceTimersByTime(TOAST_MS.info);
+    expect(t.items).toHaveLength(0);
+  });
+
   it("keeps a danger toast longer than a success one, and dismisses on demand", () => {
     const t = new Toasts();
     const id = t.push("danger", "bd failed");

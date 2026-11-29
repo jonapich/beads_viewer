@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { OUTCOME_LABEL, readyCount, unhandledCount, type DeskGroup, type ListTab, type Outcomes } from "../../lib/desk/desk";
+  import { KIND_LABEL, LIST_LABEL, OUTCOME_LABEL, readyCount, unhandledCount, type DeskGroup, type ListTab, type Outcomes } from "../../lib/desk/desk";
   import { relTime } from "../../lib/issues/detail";
   import { READ_ONLY_TITLE } from "../../lib/issues/writes";
   import PriorityPill from "../issues/PriorityPill.svelte";
@@ -27,7 +27,6 @@
 
   /** The epic whose "Approve all" is waiting for its inline confirm. */
   let confirming = $state<string | null>(null);
-  const LABEL: Record<ListTab, string> = { inbox: "Awaiting you", approval: "Pending approval", signoff: "Pending sign-offs" };
 
   function approveAll(g: DeskGroup): void {
     confirming = null;
@@ -35,7 +34,7 @@
   }
 </script>
 
-<div class="list" role="group" aria-label={LABEL[tab]}>
+<div class="list" role="group" aria-label={LIST_LABEL[tab]}>
   {#each groups as g (g.epic)}
     {@const ready = readyCount(g.rows, outcomes)}
     {@const left = tab === "approval" ? unhandledCount([g], outcomes) : 0}
@@ -83,7 +82,7 @@
           {:else if out}
             <span class="mark" data-outcome={out.kind} aria-hidden="true">✓</span>
           {:else}
-            <span class="kt" data-kind={r.kind}>{r.kind === "decision" ? "Decision" : "Design"}</span>
+            <span class="kt" data-kind={r.kind}>{KIND_LABEL[r.kind]}</span>
           {/if}
           <span class="id">{r.id}</span>
           <span class="ti">{r.title}</span>
@@ -104,7 +103,7 @@
           <span class="l2">{r.createdBy ? `by ${r.createdBy}` : ""}{r.createdBy && r.at ? " · " : ""}{r.at ? relTime(r.at, now) : ""}</span>
         {:else if out?.note}
           <span class="l2">Answered: {out.note}</span>
-        {:else if !out && r.kind === "design" && !r.ready && r.waitingOn}
+        {:else if !out && r.waiting && r.waitingOn}
           <span class="l2">Waiting on: {r.waitingOn}</span>
         {/if}
       </button>
@@ -206,6 +205,14 @@
   .kt[data-kind="design"] {
     background: color-mix(in srgb, var(--status-review) 14%, transparent);
     color: var(--status-review);
+  }
+  .kt[data-kind="playtest"] {
+    background: color-mix(in srgb, var(--type-feature) 14%, transparent);
+    color: var(--type-feature);
+  }
+  .kt[data-kind="spec"] {
+    background: color-mix(in srgb, var(--type-epic) 14%, transparent);
+    color: var(--type-epic);
   }
   .mark {
     flex: none;

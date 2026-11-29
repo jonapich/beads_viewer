@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionState, CLOSE_CANDIDATE, MAX_TEXT, tooLong } from "./writes";
+import { actionState, ANSWER_ONLY_TITLE, CLOSE_CANDIDATE, MAX_TEXT, tooLong } from "./writes";
 import { mkItem } from "./test-helpers";
 
 describe("actionState", () => {
@@ -27,6 +27,12 @@ describe("actionState", () => {
     expect(actionState(question, true).answer).toBe(true);
     expect(actionState(plain, true).answer).toBe(false);
     expect(actionState(mkItem("x", { status: "closed", labels: ["needs-decision"] }), true).answer).toBe(false);
+  });
+
+  it("offers answer on a needs-playtest and a needs-spec issue too, and names all four labels in its tooltip", () => {
+    expect(actionState(mkItem("t", { labels: ["needs-playtest"] }), true).answer).toBe(true);
+    expect(actionState(mkItem("s", { labels: ["needs-spec"] }), true).answer).toBe(true);
+    expect(ANSWER_ONLY_TITLE).toBe("Only for issues labelled needs-decision, needs-spec, needs-design or needs-playtest");
   });
 
   it("offers nothing when the tracker takes no writes", () => {

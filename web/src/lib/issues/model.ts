@@ -69,9 +69,12 @@ export function isBlockedAny(item: ListItem): boolean {
   return item.status !== "closed" && (item.blocked || item.status === "blocked");
 }
 
-/** Labelled needs-decision or needs-design: waiting for the user. */
+/** The labels that mean a question waits for the user (pkg/agentdesk AwaitingLabels), one per desk question tab. */
+export const AWAITING_LABELS = ["needs-decision", "needs-spec", "needs-design", "needs-playtest"] as const;
+
+/** Labelled with any of AWAITING_LABELS: waiting for the user. */
 export function needsAnswer(item: Pick<ListItem, "labels">): boolean {
-  return item.labels.includes("needs-decision") || item.labels.includes("needs-design");
+  return AWAITING_LABELS.some((l) => item.labels.includes(l));
 }
 
 /** A closed issue whose sign-off is still pending. */
@@ -80,7 +83,7 @@ export function awaitsSignoff(item: Pick<ListItem, "status" | "signoff">): boole
 }
 
 /**
- * An open issue labelled needs-decision or needs-design, so the Answer action
+ * An open issue labelled with one of AWAITING_LABELS, so the Answer action
  * applies. The server sends no decision for a closed issue, and an answer would be
  * refused (409), so a closed issue that still carries the label is not answerable.
  */

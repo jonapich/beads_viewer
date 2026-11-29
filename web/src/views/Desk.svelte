@@ -23,6 +23,9 @@
   import type { ApprovalResponse, InboxResponse, PipelineResponse, SignoffResponse, SliceMetricsResponse } from "../lib/api/types";
   import {
     DESK_TABS,
+    EMPTY_STATE,
+    LIST_TABS,
+    QUESTION_TABS,
     TAB_LABEL,
     LINGER_MS,
     answerSummary,
@@ -31,18 +34,19 @@
     departedIds,
     firstUnhandled,
     flatRows,
-    inboxGroups,
     isListTab,
+    listPartText,
     nextUnhandled,
+    openCount,
     pipelineSummary,
     parseTab,
-    readyCount,
+    questionCounts,
+    questionGroups,
     reconcile,
     removeRow,
     selectionFor,
     signoffGroups,
     summaryParts,
-    unhandledCount,
     type DeskGroup,
     type DeskTab,
     type ListTab,
@@ -114,9 +118,12 @@
   /** Rows whose write is in flight, and rows whose write failed with the reason. */
   let saving = $state.raw<ReadonlySet<string>>(new Set());
   let unsaved = $state.raw<ReadonlyMap<string, string>>(new Map());
-  let shownInbox = $state.raw<DeskGroup[] | null>(null);
-  let shownApproval = $state.raw<DeskGroup[] | null>(null);
-  let shownSignoff = $state.raw<DeskGroup[] | null>(null);
+  /** The rows on show in each list tab; null until that tab's data has arrived. */
+  let shown = $state.raw<Record<ListTab, DeskGroup[] | null>>({ decision: null, spec: null, design: null, playtest: null, approval: null, signoff: null });
+  /** Sets the rows on show in one tab. */
+  function show(t: ListTab, groups: DeskGroup[]): void {
+    shown = { ...shown, [t]: groups };
+  }
   /** The pending unpin of each lingering row. */
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** The message of each failed write, from IssueActions, for the row and the pane. */
@@ -136,9 +143,10 @@
     }
     pinned = new Set([...pinned].filter((p) => p !== id));
     // Taken out here, not left to the next reconcile, which would take it for a row that left on its own.
-    if (shownInbox) shownInbox = removeRow(shownInbox, id);
-    if (shownApproval) shownApproval = removeRow(shownApproval, id);
-    if (shownSignoff) shownSignoff = removeRow(shownSignoff, id);
+    for (const t of LIST_TABS) {
+      const g = shown[t];
+      if (g) show(t, removeRow(g, id));
+    }
   }
 
   /** Rows that left the list without a write from this desk: marked, and lingering like the rest. */
@@ -152,42 +160,39 @@
     outcomes = next;
   }
 
+  /**
+   * Takes the list of one tab from the server: the rows that left without a write from this desk are
+   * marked handled elsewhere, and the list is reconciled with what is on show.
+   */
+  function load(t: ListTab, incoming: DeskGroup[], p: ReadonlySet<string>): void {
+    const prev = shown[t] ?? [];
+    const gone = departedIds(prev, incoming, p);
+    if (gone.length > 0) markElsewhere(gone);
+    show(t, reconcile(prev, incoming, gone.length > 0 ? new Set([...p, ...gone]) : p));
+  }
+
+  // One /inbox fetch feeds the four question tabs, each taking the items of its category.
   $effect(() => {
     const data = inbox.data;
     const p = pinned;
     if (!data) return;
     untrack(() => {
-      const prev = shownInbox ?? [];
-      const incoming = inboxGroups(data);
-      const gone = departedIds(prev, incoming, p);
-      if (gone.length > 0) markElsewhere(gone);
-      shownInbox = reconcile(prev, incoming, gone.length > 0 ? new Set([...p, ...gone]) : p);
+      for (const t of QUESTION_TABS) load(t, questionGroups(data, t), p);
     });
   });
   $effect(() => {
     const data = approval.data;
     const p = pinned;
     if (!data) return;
-    untrack(() => {
-      const prev = shownApproval ?? [];
-      const incoming = approvalGroups(data);
-      const gone = departedIds(prev, incoming, p);
-      if (gone.length > 0) markElsewhere(gone);
-      shownApproval = reconcile(prev, incoming, gone.length > 0 ? new Set([...p, ...gone]) : p);
-    });
+    untrack(() => load("approval", approvalGroups(data), p));
   });
   $effect(() => {
     const data = signoff.data;
     const p = pinned;
     if (!data) return;
-    untrack(() => {
-      const prev = shownSignoff ?? [];
-      const incoming = signoffGroups(data);
-      const gone = departedIds(prev, incoming, p);
-      if (gone.length > 0) markElsewhere(gone);
-      shownSignoff = reconcile(prev, incoming, gone.length > 0 ? new Set([...p, ...gone]) : p);
-    });
+    untrack(() => load("signoff", signoffGroups(data), p));
   });
+
   // ---- the tab and the selection live in the URL (?tab=&id=) and are rewritten in place.
   function setParams(patch: Record<string, string | null>): void {
     const p = new URLSearchParams(route.query);
@@ -199,12 +204,20 @@
   }
 
   const urlTab = $derived(parseTab(route.query.get("tab")));
-  const tab: DeskTab = $derived(urlTab ?? defaultTab(inbox.data?.total ?? null, approval.data?.total ?? null, signoff.data?.total ?? null));
-  // With no tab in the URL the desk opens on the default and pins it, so answering the last
-  // question does not flip the page to another tab under the user.
+  // The tab the desk opens on: the first list tab with something to do (waiting questions leave
+  // the counts), the Decision tab until every list has loaded.
+  const loaded = $derived(!!inbox.data && !!approval.data && !!signoff.data);
+  const opensOn = $derived.by((): DeskTab => {
+    if (!loaded) return "decision";
+    const q = inbox.data ? questionCounts(inbox.data) : null;
+    return defaultTab({ ...(q ?? { decision: null, spec: null, design: null, playtest: null }), approval: approval.data?.total ?? null, signoff: signoff.data?.total ?? null });
+  });
+  const tab: DeskTab = $derived(urlTab ?? opensOn);
+  // With no (or an unknown, like the old ?tab=inbox) tab in the URL the desk opens on the default
+  // and pins it, so answering the last question does not flip the page to another tab under the user.
   $effect(() => {
-    if (route.path === "/desk" && urlTab === null && inbox.data && approval.data && signoff.data) {
-      untrack(() => setParams({ tab: defaultTab(inbox.data?.total ?? null, approval.data?.total ?? null, signoff.data?.total ?? null) }));
+    if (route.path === "/desk" && urlTab === null && loaded) {
+      untrack(() => setParams({ tab: opensOn, ...(route.query.has("tab") ? { id: null } : {}) }));
     }
   });
 
@@ -214,9 +227,9 @@
     setParams({ tab: next, id: null });
   }
 
-  // The list the Inbox, Approval and Sign-off tabs show (the other two tabs are tables).
-  const listTab = $derived<ListTab>(tab === "signoff" ? "signoff" : tab === "approval" ? "approval" : "inbox");
-  const groups = $derived(listTab === "inbox" ? shownInbox : listTab === "approval" ? shownApproval : shownSignoff);
+  // The list the question, Approval and Sign-off tabs show (the other two tabs are tables).
+  const listTab = $derived<ListTab>(isListTab(tab) ? tab : "decision");
+  const groups = $derived(shown[listTab]);
   const wanted = $derived(route.query.get("id"));
   const sel = $derived(groups ? selectionFor(groups, outcomes, wanted) : { id: null, vanished: false });
   $effect(() => {
@@ -348,40 +361,36 @@
       for (const id of todo) settle(id, approved.has(id), markedAt);
     });
   }
-  /** The next row not handled yet (Skip, and "Next item" on a row that left the list). */
+  /** Skip, and "Next item" on a row that left the list: selects the next row not handled yet. Writes nothing. */
   function next(): void {
     if (!groups) return;
     const to = sel.id ? nextUnhandled(groups, sel.id, outcomes) : firstUnhandled(groups, outcomes);
     if (to) setParams({ id: to });
-    else toasts.push("warning", listTab === "inbox" ? "Nothing else awaits you." : listTab === "approval" ? "No other bead awaits approval." : "No other sign-off is pending.");
+    else toasts.push("info", `Nothing else in ${TAB_LABEL[listTab]}.`);
   }
 
   // ---- what the header says
-  const inboxLeft = $derived(shownInbox ? unhandledCount(shownInbox, outcomes) : (feed.meta?.counts.awaiting ?? 0));
-  const approvalLeft = $derived(shownApproval ? unhandledCount(shownApproval, outcomes) : (feed.meta?.counts.approval_pending ?? 0));
-  const signoffLeft = $derived(shownSignoff ? unhandledCount(shownSignoff, outcomes) : (feed.meta?.counts.signoff_pending ?? 0));
-  const readyLeft = $derived(shownInbox ? readyCount(flatRows(shownInbox), outcomes) : 0);
+  /** What is left to do in a list tab: unhandled rows that are not waiting (before its list has loaded, the server's count). */
+  const leftOf = (t: ListTab): number => {
+    const g = shown[t];
+    if (g) return openCount(g, outcomes);
+    const c = feed.meta?.counts;
+    return t === "approval" ? (c?.approval_pending ?? 0) : t === "signoff" ? (c?.signoff_pending ?? 0) : (c?.questions?.[t] ?? 0);
+  };
+  const counts = $derived(Object.fromEntries(LIST_TABS.map((t) => [t, leftOf(t)])) as Record<ListTab, number>);
   const parts = $derived(
     summaryParts({
-      inbox: inboxLeft,
-      approval: approvalLeft,
-      ready: readyLeft,
-      signoff: signoffLeft,
+      counts,
       pipeline: pipeline.data ? { total: pipeline.data.total, stale: pipeline.data.stale } : null,
     }),
   );
-  const tabCount = (t: DeskTab): number | null =>
-    t === "inbox" ? inboxLeft : t === "approval" ? approvalLeft : t === "signoff" ? signoffLeft : t === "pipeline" ? (pipeline.data?.total ?? null) : null;
+  const tabCount = (t: DeskTab): number | null => (isListTab(t) ? counts[t] : t === "pipeline" ? (pipeline.data?.total ?? null) : null);
 
   const rows = $derived(groups ? flatRows(groups) : []);
   const allHandled = $derived(rows.length > 0 && rows.every((r) => outcomes.has(r.id)));
-  const listError = $derived(listTab === "inbox" ? inbox.error : listTab === "approval" ? approval.error : signoff.error);
-  // The empty state links to another list tab that has something to do, the Inbox first.
-  const leftOf = (t: ListTab): number => (t === "inbox" ? inboxLeft : t === "approval" ? approvalLeft : signoffLeft);
-  const other = $derived<ListTab | null>((["inbox", "approval", "signoff"] as const).find((t) => t !== listTab && leftOf(t) > 0) ?? null);
-  const otherLabel = (t: ListTab, n: number): string =>
-    t === "inbox" ? (n === 1 ? "question" : "questions") : t === "approval" ? (n === 1 ? "bead awaits approval" : "beads await approval") : n === 1 ? "sign-off pending" : "sign-offs pending";
-
+  const listError = $derived(listTab === "approval" ? approval.error : listTab === "signoff" ? signoff.error : inbox.error);
+  // The empty state links to the first other list tab that has something to do.
+  const other = $derived<ListTab | null>(LIST_TABS.find((t) => t !== listTab && counts[t] > 0) ?? null);
   // Relative ages are computed once per data refresh, not per render.
   const now = $derived.by(() => {
     void inbox.data;
@@ -407,7 +416,12 @@
       <h1>Agent desk</h1>
       <div class="summary" aria-live="polite">
         {#each parts as p (p.text)}
-          <button type="button" class="plink" onclick={() => selectTab(p.tab)}><b>{p.n}</b> {p.text}</button>
+          {@const target = p.tab}
+          {#if target}
+            <button type="button" class="plink" onclick={() => selectTab(target)}><b>{p.n}</b> {p.text}</button>
+          {:else}
+            <span>{p.text}</span>
+          {/if}
         {/each}
       </div>
       <div class="seg" role="group" aria-label="Desk sections">
@@ -478,19 +492,11 @@
       </div>
     {:else if rows.length === 0}
       <div class="empty">
-        {#if listTab === "inbox"}
-          <h3>Nothing awaits you</h3>
-          <p>No open bead carries needs-decision or needs-design.</p>
-        {:else if listTab === "approval"}
-          <h3>Nothing awaits approval</h3>
-          <p>No open bead carries needs-approval.</p>
-        {:else}
-          <h3>No sign-offs pending</h3>
-          <p>No closed bead is waiting for your sign-off.</p>
-        {/if}
+        <h3>{EMPTY_STATE[listTab].heading}</h3>
+        <p>{EMPTY_STATE[listTab].body}</p>
         {#if other}
-          {@const n = leftOf(other)}
-          <p><button type="button" class="plink" onclick={() => selectTab(other)}>{n} {otherLabel(other, n)} →</button></p>
+          {@const n = counts[other]}
+          <p><button type="button" class="plink" onclick={() => selectTab(other)}>{n} {listPartText(other, n)} →</button></p>
         {/if}
       </div>
     {:else}

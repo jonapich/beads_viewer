@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { IssueDetail } from "../../lib/api/types";
-  import { isLongText, judgeLink, type DeskTab, type Outcome, type RowKind } from "../../lib/desk/desk";
+  import { KIND_LABEL, isLongText, isQuestionTab, judgeLink, type DeskTab, type Outcome, type RowKind } from "../../lib/desk/desk";
   import type { IssueActions } from "../../lib/issues/actions.svelte";
   import { actionTarget, linkHost } from "../../lib/issues/detail";
   import { awaitsSignoff, canAnswer } from "../../lib/issues/model";
@@ -39,7 +39,7 @@
     now: number;
     /** A card write started: the view moves the selection on once it landed. */
     onwrite: (write: Promise<boolean>, kind: "answered" | "approved" | "disputed" | "rejected") => void;
-    /** Select the next row not handled yet (also the Skip of the Approval and Sign-off tabs). */
+    /** Select the next row not handled yet: the Skip of every list tab, and "Next item" on a row that left. */
     onnext: () => void;
     onretry: () => void;
   }
@@ -49,27 +49,22 @@
   const target = $derived(detail ? actionTarget(detail) : null);
   const card = $derived.by((): "decision" | "approval" | "signoff" | null => {
     if (!detail || !target || outcome) return null;
-    if (tab === "inbox") return canAnswer(target) && detail.decision ? "decision" : null;
+    if (isQuestionTab(tab)) return canAnswer(target) && detail.decision ? "decision" : null;
     if (tab === "approval") return target.status !== "closed" && detail.approval?.state === "pending" ? "approval" : null;
     return awaitsSignoff(target) && detail.signoff ? "signoff" : null;
   });
   /** What the tab's beads wait for, for "<id> no longer <awaits ...>". */
-  const awaits = $derived(tab === "inbox" ? "awaits you" : tab === "approval" ? "awaits approval" : "awaits sign-off");
+  const awaits = $derived(isQuestionTab(tab) ? "awaits you" : tab === "approval" ? "awaits approval" : "awaits sign-off");
   // The bead has left the list's state without the user's write here: answered or signed off elsewhere.
   const gone = $derived(vanished || outcome?.kind === "elsewhere" || (detail !== null && !outcome && card === null));
   const judge = $derived(detail ? judgeLink(detail.links) : undefined);
   const designWaiting = $derived(
     !!detail?.decision && detail.decision.label === "needs-design" && !detail.decision.ready_to_judge,
   );
-  const kindLabel = $derived(
-    tab === "signoff"
-      ? "Sign-off"
-      : tab === "approval"
-        ? "Approval"
-        : (rowKind ?? (detail?.labels.includes("needs-decision") ? "decision" : "design")) === "decision"
-          ? "Decision"
-          : "Design",
-  );
+  // The chip names the row's kind (a row keeps it once answered, when the labels no longer say);
+  // on a question tab the tab is the fallback.
+  const kind = $derived<RowKind>(tab === "signoff" || tab === "approval" ? tab : (rowKind ?? (isQuestionTab(tab) ? tab : "decision")));
+  const kindLabel = $derived(KIND_LABEL[kind]);
 
   let descOpen = $state<Record<string, boolean>>({});
   let commentOpen = $state<Record<string, boolean>>({});
@@ -100,11 +95,12 @@
     <div class="sk"><SkeletonRows n={5} label="Loading {id}…" /></div>
   {:else}
     <div class="head">
-      <span class="kt" data-kind={tab === "signoff" || tab === "approval" ? tab : kindLabel.toLowerCase()}>{kindLabel}</span>
+      <span class="kt" data-kind={kind}>{kindLabel}</span>
       <IdLink id={detail.id} />
       <CopyId id={detail.id} />
       <span class="sp"></span>
-      {#if (tab === "signoff" || tab === "approval") && !outcome}
+      {#if !outcome}
+        <!-- Skip writes nothing: it only moves the selection on (every list tab has it). -->
         <button type="button" class="btn ghost" onclick={onnext}>Skip</button>
       {/if}
     </div>
@@ -236,6 +232,14 @@
   .kt[data-kind="design"] {
     background: color-mix(in srgb, var(--status-review) 14%, transparent);
     color: var(--status-review);
+  }
+  .kt[data-kind="playtest"] {
+    background: color-mix(in srgb, var(--type-feature) 14%, transparent);
+    color: var(--type-feature);
+  }
+  .kt[data-kind="spec"] {
+    background: color-mix(in srgb, var(--type-epic) 14%, transparent);
+    color: var(--type-epic);
   }
   .kt[data-kind="approval"] {
     background: color-mix(in srgb, var(--status-pinned) 14%, transparent);

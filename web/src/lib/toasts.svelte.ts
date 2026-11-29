@@ -1,4 +1,4 @@
-export type ToastKind = "success" | "danger" | "warning";
+export type ToastKind = "success" | "danger" | "warning" | "info";
 
 export interface Toast {
   id: number;
@@ -7,7 +7,7 @@ export interface Toast {
 }
 
 /** How long a toast stays: a danger toast carries bd's stderr, which takes longer to read. */
-export const TOAST_MS: Record<ToastKind, number> = { success: 4000, warning: 8000, danger: 8000 };
+export const TOAST_MS: Record<ToastKind, number> = { success: 4000, info: 4000, warning: 8000, danger: 8000 };
 
 /** The one-line messages the write actions raise. */
 export class Toasts {

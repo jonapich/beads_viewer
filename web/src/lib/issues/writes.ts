@@ -1,10 +1,10 @@
 import type { ListItem } from "../api/types";
-import { awaitsSignoff, canAnswer } from "./model";
+import { AWAITING_LABELS, awaitsSignoff, canAnswer } from "./model";
 
 /** Tooltip of every write control while the tracker cannot be written to. */
 export const READ_ONLY_TITLE = "Read-only: this tracker can't be changed from bv";
 export const SIGNOFF_ONLY_TITLE = "Only for closed issues awaiting sign-off";
-export const ANSWER_ONLY_TITLE = "Only for issues labelled needs-decision or needs-design";
+export const ANSWER_ONLY_TITLE = `Only for issues labelled ${AWAITING_LABELS.slice(0, -1).join(", ")} or ${AWAITING_LABELS[AWAITING_LABELS.length - 1]}`;
 
 /** The label the close-candidate toggle sets (the TUI's 'x'). */
 export const CLOSE_CANDIDATE = "close-candidate";

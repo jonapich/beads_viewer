@@ -6,56 +6,84 @@ import type {
   DecisionOption,
   InboxResponse,
   Link,
-  MetaCounts,
   PipelineResponse,
   PipelineRow,
   SignoffResponse,
   SliceMetrics,
 } from "../api/types";
 
-/** The desk's tabs, in order: the three you act on, then the two you only look at. */
-export const DESK_TABS = ["inbox", "approval", "signoff", "pipeline", "metrics"] as const;
+/**
+ * The desk's tabs, in order: the four question tabs, the two gates (approval of new work, sign-off
+ * of finished work), then the two tables you only look at.
+ */
+export const DESK_TABS = ["decision", "spec", "design", "playtest", "approval", "signoff", "pipeline", "metrics"] as const;
 export type DeskTab = (typeof DESK_TABS)[number];
 
-export const TAB_LABEL: Record<DeskTab, string> = { inbox: "Inbox", approval: "Approval", signoff: "Sign-off", pipeline: "Pipeline", metrics: "Metrics" };
+export const TAB_LABEL: Record<DeskTab, string> = {
+  decision: "Decision",
+  spec: "Spec",
+  design: "Design",
+  playtest: "Playtest",
+  approval: "Approval",
+  signoff: "Sign-off",
+  pipeline: "Pipeline",
+  metrics: "Metrics",
+};
 
-/** The tabs that list rows to act on (a selection, a pane); the others are read-only tables. */
-/** The tabs that list rows to act on, which share one list and pane. */
-export type ListTab = "inbox" | "approval" | "signoff";
+/** The question tabs: one per category of /api/v1/inbox (needs-decision, -spec, -design, -playtest). */
+export type QuestionTab = "decision" | "spec" | "design" | "playtest";
+export const QUESTION_TABS: readonly QuestionTab[] = ["decision", "spec", "design", "playtest"];
 
-export function isListTab(tab: DeskTab): tab is ListTab {
-  return tab === "inbox" || tab === "approval" || tab === "signoff";
+/** The tabs that list rows to act on, which share one list and pane; the others are read-only tables. */
+export type ListTab = QuestionTab | "approval" | "signoff";
+/** Every list tab, in tab order. */
+export const LIST_TABS: readonly ListTab[] = DESK_TABS.filter((t): t is ListTab => isListTab(t));
+
+export function isQuestionTab(tab: DeskTab): tab is QuestionTab {
+  return tab === "decision" || tab === "spec" || tab === "design" || tab === "playtest";
 }
 
-/** The tab named by ?tab=, or null when it is absent or unknown. */
+export function isListTab(tab: DeskTab): tab is ListTab {
+  return isQuestionTab(tab) || tab === "approval" || tab === "signoff";
+}
+
+/** The tab named by ?tab=, or null when it is absent or unknown (an old ?tab=inbox link included). */
 export function parseTab(raw: string | null | undefined): DeskTab | null {
   return (DESK_TABS as readonly string[]).includes(raw ?? "") ? (raw as DeskTab) : null;
 }
 
 /**
- * The tab the desk opens on when the URL names none: the inbox, because an unanswered question
- * blocks an agent; else the approvals, which hold an agent back too; else the sign-offs, which sit
- * on a bead that is already closed; else the inbox. A total that has not loaded yet (null) counts
- * as unknown, and the inbox stands in.
+ * The tab the desk opens on when the URL names none: the first list tab, in tab order, with
+ * something to do (a count above 0); the Decision tab when every count is 0 or not known yet.
+ * The counts leave out waiting questions.
  */
-export function defaultTab(inbox: number | null, approval: number | null, signoff: number | null): DeskTab {
-  if (inbox !== 0) return "inbox";
-  if ((approval ?? 0) > 0) return "approval";
-  if ((signoff ?? 0) > 0) return "signoff";
-  return "inbox";
+export function defaultTab(counts: Readonly<Record<ListTab, number | null>>): DeskTab {
+  return LIST_TABS.find((t) => (counts[t] ?? 0) > 0) ?? "decision";
 }
 
-export type RowKind = "decision" | "design" | "approval" | "signoff";
+export type RowKind = QuestionTab | "approval" | "signoff";
 
-/** One row of a desk list, from an inbox item or a pending sign-off. */
+/** The chip of a row and of a pane head. */
+export const KIND_LABEL: Record<RowKind, string> = {
+  decision: "Decision",
+  spec: "Spec",
+  design: "Design",
+  playtest: "Playtest",
+  approval: "Approval",
+  signoff: "Sign-off",
+};
+
+/** One row of a desk list, from an inbox item, a pending approval or a pending sign-off. */
 export interface DeskRow {
   id: string;
   title: string;
   kind: RowKind;
   priority: number;
-  /** A design bead with a mock or artifact to judge. */
+  /** A decision or design bead with something to judge. (A spec or playtest question is ready by default, so it says nothing.) */
   ready: boolean;
-  /** For a design bead not ready to judge: the artifact it waits for. */
+  /** The agent owes the user something first, or the user answered and the agent has not acted yet. */
+  waiting: boolean;
+  /** For a waiting question: what it waits for. */
   waitingOn?: string;
   /** Links on the bead (inbox rows). */
   links: number;
@@ -77,22 +105,44 @@ export interface DeskGroup {
   rows: DeskRow[];
 }
 
-export function inboxGroups(resp: InboxResponse): DeskGroup[] {
-  return resp.groups.map((g) => ({
-    epic: g.epic,
-    ...(g.epic_title ? { title: g.epic_title } : {}),
-    rows: g.items.map((it) => ({
-      id: it.id,
-      title: it.title,
-      kind: it.awaiting_labels.includes("needs-decision") ? "decision" : "design",
-      priority: it.priority,
-      ready: it.ready_to_judge,
-      ...(it.waiting_on ? { waitingOn: it.waiting_on } : {}),
-      links: it.links?.length ?? 0,
-      at: it.updated_at,
-      noNote: false,
-    })),
-  }));
+/**
+ * The rows of one question tab: the inbox items of that category, grouped by epic in the server's
+ * order (waiting ones last, as the server sorts them). A group left empty is dropped.
+ */
+export function questionGroups(resp: InboxResponse, category: QuestionTab): DeskGroup[] {
+  return resp.groups
+    .map((g) => ({
+      epic: g.epic,
+      ...(g.epic_title ? { title: g.epic_title } : {}),
+      rows: g.items
+        .filter((it) => it.category === category)
+        .map(
+          (it): DeskRow => ({
+            id: it.id,
+            title: it.title,
+            kind: category,
+            priority: it.priority,
+            ready: it.ready_to_judge && (category === "decision" || category === "design"),
+            waiting: it.waiting,
+            ...(it.waiting_on ? { waitingOn: it.waiting_on } : {}),
+            links: it.links?.length ?? 0,
+            at: it.updated_at,
+            noNote: false,
+          }),
+        ),
+    }))
+    .filter((g) => g.rows.length > 0);
+}
+
+/** The items of each question category the user can act on now (waiting ones left out): the tab totals. */
+export function questionCounts(resp: InboxResponse): Record<QuestionTab, number> {
+  const out: Record<QuestionTab, number> = { decision: 0, spec: 0, design: 0, playtest: 0 };
+  for (const g of resp.groups) {
+    for (const it of g.items) {
+      if (!it.waiting && (QUESTION_TABS as readonly string[]).includes(it.category)) out[it.category as QuestionTab]++;
+    }
+  }
+  return out;
 }
 
 export function signoffGroups(resp: SignoffResponse): DeskGroup[] {
@@ -105,6 +155,7 @@ export function signoffGroups(resp: SignoffResponse): DeskGroup[] {
       kind: "signoff" as const,
       priority: it.priority,
       ready: false,
+      waiting: false,
       links: it.links?.length ?? 0,
       ...(it.closed_at ? { at: it.closed_at } : {}),
       noNote: !it.has_signoff_comment,
@@ -122,6 +173,7 @@ export function approvalGroups(resp: ApprovalResponse): DeskGroup[] {
       kind: "approval" as const,
       priority: it.priority,
       ready: false,
+      waiting: false,
       links: it.links?.length ?? 0,
       at: it.created_at,
       issueType: it.issue_type,
@@ -247,6 +299,11 @@ export function unhandledCount(groups: readonly DeskGroup[], outcomes: Outcomes)
   return flatRows(groups).filter((r) => !outcomes.has(r.id)).length;
 }
 
+/** Unhandled rows that are not waiting: what a tab's count shows (a waiting question is not work for the user yet). */
+export function openCount(groups: readonly DeskGroup[], outcomes: Outcomes): number {
+  return flatRows(groups).filter((r) => !r.waiting && !outcomes.has(r.id)).length;
+}
+
 /** Unhandled rows ready to judge, for a group header or the summary line. */
 export function readyCount(rows: readonly DeskRow[], outcomes: Outcomes): number {
   return rows.filter((r) => r.ready && !outcomes.has(r.id)).length;
@@ -314,49 +371,110 @@ export function isLongText(text: string): boolean {
   return text.split("\n").length > CLAMP_LINES || text.length > CLAMP_CHARS;
 }
 
-export interface SummaryPart {
-  n: number;
-  text: string;
-  tab: DeskTab;
+/** The summary line's wording for a list tab: "2 decisions await you", "1 design to review", "3 playtests". */
+export function listPartText(tab: ListTab, n: number): string {
+  const one = n === 1;
+  switch (tab) {
+    case "decision":
+      return one ? "decision awaits you" : "decisions await you";
+    case "spec":
+      return one ? "spec to define" : "specs to define";
+    case "design":
+      return one ? "design to review" : "designs to review";
+    case "playtest":
+      return one ? "playtest" : "playtests";
+    case "approval":
+      return one ? "bead awaits approval" : "beads await approval";
+    case "signoff":
+      return one ? "sign-off pending" : "sign-offs pending";
+  }
 }
 
-/** The parts of the page's summary line; each links to its tab. Parts with nothing to say are left out. */
+/** The empty state of each list tab: heading and body. */
+export const EMPTY_STATE: Record<ListTab, { heading: string; body: string }> = {
+  decision: { heading: "No decision awaits you", body: "No open bead carries needs-decision." },
+  spec: { heading: "No spec to define", body: "No open bead carries needs-spec." },
+  design: { heading: "No design to review", body: "No open bead carries needs-design." },
+  playtest: { heading: "Nothing to playtest", body: "No open bead carries needs-playtest." },
+  approval: { heading: "Nothing awaits approval", body: "No open bead carries needs-approval." },
+  signoff: { heading: "No sign-offs pending", body: "No closed bead is waiting for your sign-off." },
+};
+
+/** The accessible name of each tab's list. */
+export const LIST_LABEL: Record<ListTab, string> = {
+  decision: "Decisions",
+  spec: "Specs",
+  design: "Designs",
+  playtest: "Playtests",
+  approval: "Pending approvals",
+  signoff: "Pending sign-offs",
+};
+
+export interface SummaryPart {
+  /** The count in bold; null for a part that is only words. */
+  n: number | null;
+  text: string;
+  /** The tab it links to; null for a part that is not a link. */
+  tab: DeskTab | null;
+}
+
+/**
+ * The parts of the page's summary line; each links to its tab. One part for each list tab with
+ * something in it, in tab order (the counts leave out waiting questions); "Nothing awaits you" when
+ * every list tab is empty. The pipeline's part comes last, once it has loaded.
+ */
 export function summaryParts(c: {
-  inbox: number;
-  ready: number;
-  approval: number;
-  signoff: number;
+  counts: Readonly<Record<ListTab, number>>;
   /** The claimed work, once the pipeline has loaded. */
   pipeline?: { total: number; stale: number } | null;
 }): SummaryPart[] {
   const parts: SummaryPart[] = [];
-  parts.push({ n: c.inbox, text: c.inbox === 1 ? "question awaits you" : "questions await you", tab: "inbox" });
-  // Only when something waits: most trackers never turn the approval gate on.
-  if (c.approval > 0) parts.push({ n: c.approval, text: c.approval === 1 ? "bead awaits approval" : "beads await approval", tab: "approval" });
-  if (c.ready > 0) parts.push({ n: c.ready, text: "ready to judge", tab: "inbox" });
-  parts.push({ n: c.signoff, text: c.signoff === 1 ? "sign-off pending" : "sign-offs pending", tab: "signoff" });
+  for (const t of LIST_TABS) {
+    const n = c.counts[t];
+    if (n > 0) parts.push({ n, text: listPartText(t, n), tab: t });
+  }
+  if (parts.length === 0) parts.push({ n: null, text: "Nothing awaits you", tab: null });
   if (c.pipeline) {
     parts.push({ n: c.pipeline.total, text: c.pipeline.stale > 0 ? `in progress (${c.pipeline.stale} stale)` : "in progress", tab: "pipeline" });
   }
   return parts;
 }
 
-/** The counts the nav badge adds up. */
-type BadgeCounts = Pick<MetaCounts, "awaiting" | "approval_pending" | "signoff_pending">;
+/** The counts the nav badge adds up (all optional: an older server sends no `questions`). */
+interface BadgeCounts {
+  questions?: Partial<Record<QuestionTab | "waiting", number>>;
+  approval_pending?: number;
+  signoff_pending?: number;
+}
 
-/** What the nav badge counts: questions, approvals and sign-offs, 0 until /meta has arrived. */
+/** Each thing the badge counts, in tab order, with its singular and plural noun. */
+function badgeParts(c: BadgeCounts | null | undefined): Array<{ n: number; one: string; many: string }> {
+  const q = c?.questions;
+  return [
+    { n: q?.decision ?? 0, one: "decision", many: "decisions" },
+    { n: q?.spec ?? 0, one: "spec", many: "specs" },
+    { n: q?.design ?? 0, one: "design", many: "designs" },
+    { n: q?.playtest ?? 0, one: "playtest", many: "playtests" },
+    { n: c?.approval_pending ?? 0, one: "approval", many: "approvals" },
+    { n: c?.signoff_pending ?? 0, one: "sign-off", many: "sign-offs" },
+  ];
+}
+
+/**
+ * What the nav badge counts: the questions the user can act on now (waiting ones left out), the
+ * approvals and the sign-offs; 0 until /meta has arrived.
+ */
 export function badgeCount(c: BadgeCounts | null | undefined): number {
-  return (c?.awaiting ?? 0) + (c?.approval_pending ?? 0) + (c?.signoff_pending ?? 0);
+  return badgeParts(c).reduce((sum, p) => sum + p.n, 0);
 }
 
-/** The badge's tooltip: "3 questions · 1 approval · 2 sign-offs". */
+/** The badge's tooltip, the parts above 0: "2 decisions · 1 design · 3 sign-offs"; "Nothing awaits you" when there are none. */
 export function badgeTitle(c: BadgeCounts | null | undefined): string {
-  const q = c?.awaiting ?? 0;
-  const a = c?.approval_pending ?? 0;
-  const s = c?.signoff_pending ?? 0;
-  return `${q} ${q === 1 ? "question" : "questions"} · ${a} ${a === 1 ? "approval" : "approvals"} · ${s} ${s === 1 ? "sign-off" : "sign-offs"}`;
+  const parts = badgeParts(c)
+    .filter((p) => p.n > 0)
+    .map((p) => `${p.n} ${p.n === 1 ? p.one : p.many}`);
+  return parts.length > 0 ? parts.join(" · ") : "Nothing awaits you";
 }
-
 // ---- Pipeline
 
 /** Server stage order (agentdesk.Stages); a stage outside it sorts after these, "unstaged" last. */

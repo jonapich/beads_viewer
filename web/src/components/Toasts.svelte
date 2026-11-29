@@ -1,7 +1,7 @@
 <script lang="ts">
   import { toasts } from "../lib/toasts.svelte";
 
-  const icon = { success: "✓", danger: "✕", warning: "!" } as const;
+  const icon = { success: "✓", danger: "✕", warning: "!", info: "i" } as const;
 </script>
 
 <!-- The container is always mounted, so its live region exists before the first toast arrives:
@@ -59,6 +59,9 @@
   }
   .toast[data-kind="warning"] .ic {
     color: var(--warning);
+  }
+  .toast[data-kind="info"] .ic {
+    color: var(--accent);
   }
   .tx {
     flex: 1;
