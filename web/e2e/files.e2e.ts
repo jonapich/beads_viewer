@@ -41,8 +41,44 @@ test.describe("files in bead text", () => {
     const box = page.getByRole("dialog");
     await expect(box).toBeVisible();
     await expect(box).toContainText("one.png");
-    await expect(box.getByRole("button", { name: "Previous image" })).toBeDisabled();
-    await box.getByRole("button", { name: "Next image" }).click();
+    // Navigation wraps around, and the viewer has a fixed size: the buttons keep their place.
+    const prev = box.getByRole("button", { name: "Previous image" });
+    const next = box.getByRole("button", { name: "Next image" });
+    await expect(prev).toBeEnabled();
+    const boxAt = await box.boundingBox();
+    const nextAt = await next.boundingBox();
+    await expect(box).toContainText("1 /");
+    // A small image is shown at its natural size (never upscaled) inside the fixed frame.
+    const shown = box.locator("img");
+    await expect(shown).toHaveJSProperty("naturalWidth", 10);
+    const shownAt = await shown.boundingBox();
+    expect(shownAt?.width).toBe(10);
+    expect(shownAt?.height).toBe(10);
+    expect(boxAt?.width ?? 0).toBeGreaterThan(200);
+    await next.click();
+    await expect(box).toContainText("2 /");
+    expect(await box.boundingBox()).toEqual(boxAt);
+    expect(await next.boundingBox()).toEqual(nextAt);
+    const total = Number(/\/ (\d+)/.exec((await box.textContent()) ?? "")?.[1]);
+    expect(total).toBeGreaterThan(2);
+    for (let n = 3; n <= total; n++) {
+      await next.click();
+      await expect(box).toContainText(`${n} / ${total}`);
+    }
+    await next.click(); // last goes back to the first
+    await expect(box).toContainText(`1 / ${total}`);
+    await prev.click(); // first goes to the last
+    await expect(box).toContainText(`${total} / ${total}`);
+    expect(await next.boundingBox()).toEqual(nextAt);
+    // The last item is the clip: its video loops and has no picture-in-picture button.
+    const clip = box.locator("video");
+    await expect(clip).toHaveCount(1);
+    await expect(clip).toHaveJSProperty("loop", true);
+    await expect(clip).toHaveJSProperty("disablePictureInPicture", true);
+    await expect(clip).toHaveAttribute("controlslist", "nopictureinpicture");
+    await next.click();
+    await expect(box).toContainText(`1 / ${total}`);
+    await next.click();
     await expect(box).toContainText("2 /");
     await expect(box.getByRole("link", { name: /Open in new tab/ })).toHaveAttribute("href", /\/api\/v1\/file\?path=/);
     await page.keyboard.press("Escape");

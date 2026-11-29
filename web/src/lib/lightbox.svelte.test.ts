@@ -59,16 +59,25 @@ describe("lightbox state", () => {
     expect(lightbox.index).toBe(-1);
   });
 
-  it("steps with the buttons and stops at the ends", () => {
+  it("steps with the buttons and wraps around at the ends", () => {
     openLightbox([item(1), item(2), item(3)], 0);
     stepLightbox(-1);
-    expect(lightbox.index).toBe(0);
+    expect(lightbox.index).toBe(2); // 1/3 previous goes to 3/3
     stepLightbox(1);
+    expect(lightbox.index).toBe(0); // 3/3 next goes to 1/3
     stepLightbox(1);
     stepLightbox(1);
     expect(lightbox.index).toBe(2);
     stepLightbox(-1);
     expect(lightbox.index).toBe(1);
+  });
+
+  it("stays on the only item", () => {
+    openLightbox([item(1)], 0);
+    stepLightbox(1);
+    expect(lightbox.index).toBe(0);
+    stepLightbox(-1);
+    expect(lightbox.index).toBe(0);
   });
 
   it("does not step while closed", () => {

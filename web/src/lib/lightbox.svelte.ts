@@ -1,7 +1,7 @@
 // The image lightbox (beads-c2o.64): one dialog for the whole app, opened from any thumbnail or
 // image link. The group it steps through is whatever sits in the same [data-lightbox-group]
 // container as the opener (one Markdown text, one captures list), in document order. No keyboard
-// shortcuts beyond what <dialog> gives (Esc closes): stepping is by buttons.
+// shortcuts beyond what <dialog> gives (Esc closes): stepping is by buttons, and wraps around.
 
 export interface LightboxItem {
   url: string;
@@ -75,10 +75,11 @@ export function closeLightbox(): void {
   if (opener?.isConnected) opener.focus({ preventScroll: true });
 }
 
-/** Moves one image on (+1) or back (-1); stops at the ends. */
+/** Moves one image on (+1) or back (-1), wrapping around at the ends (4/4 next goes to 1/4). */
 export function stepLightbox(by: 1 | -1): void {
-  const next = lightbox.index + by;
-  if (lightbox.index >= 0 && next >= 0 && next < lightbox.items.length) lightbox.index = next;
+  const n = lightbox.items.length;
+  if (lightbox.index < 0 || n === 0) return;
+  lightbox.index = (lightbox.index + by + n) % n;
 }
 
 /** A click that should open the lightbox: a plain left click, not a modified one (ctrl/shift/middle open a new tab). */

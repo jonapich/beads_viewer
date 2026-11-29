@@ -68,6 +68,11 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC",
   "base64",
 );
+/** A 16x16, 0.2 s red VP8 WebM clip (574 bytes) the browser decodes, so a video thumbnail and the lightbox <video> render. */
+const WEBM = Buffer.from(
+  "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIOEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEyTbuMU6uEHFO7a1OsggH47AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDJXQYxMYXZmNjMuMS4xMDJEiYhAaQAAAAAAABZUrmvXrgEAAAAAAABO14EBc8WIHhrChLd4nhecgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgRC6gRCagQJVsIRVuYEBVe6BAOwBAAAAAAAAAgAAElTDZ/pzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYzLjEuMTAyc3PVY8CLY8WIHhrChLd4nhdnyKBFo4dFTkNPREVSRIeTTGF2YzYzLjEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuMjAwMDAwMDAwAB9DtnXC54EAo72BAACA8AIAnQEqEAAQAABHCIWFiIWEiAICAnWqA/gD+gINTRgA/v1u8//jmTcwxP+Obf/xYTwOKMj/8VEAHFO7a5G7j7OBALeK94EB8YIBsfCBAw==",
+  "base64",
+);
 const PDF =
   "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 
@@ -78,6 +83,8 @@ const CAPTURED_DESCRIPTION = [
   "Shots of the cart: ![first](.beads/captures/e2e/one.png) and ![second](.beads/captures/e2e/two.png).",
   "",
   "A bare path .beads/captures/e2e/one.png, a code span `.beads/captures/e2e/two.png`, a [missing one](.beads/captures/e2e/missing.png) and a remote ![tracker](https://example.invalid/pixel.png) image.",
+  "",
+  "A clip: ![clip](.beads/captures/e2e/clip.webm)",
 ].join("\n");
 
 const CAPTURED_SIGNOFF = JSON.stringify({
@@ -217,6 +224,7 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   writeFileSync(join(dir, CAPTURE_DIR, "one.png"), PNG);
   writeFileSync(join(dir, CAPTURE_DIR, "two.png"), PNG);
   writeFileSync(join(dir, CAPTURE_DIR, "doc.pdf"), PDF);
+  writeFileSync(join(dir, CAPTURE_DIR, "clip.webm"), WEBM);
   const captured = create(TITLES.captured, "--type", "task", "--label", "needs-signoff", "--description", CAPTURED_DESCRIPTION);
 
   bd(bdExe, dir, "dep", "add", payform, cart);

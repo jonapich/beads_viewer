@@ -31,15 +31,15 @@
     <div class="media">
       {#key item.url}
         {#if item.kind === "video"}
-          <video src={item.url} controls autoplay muted></video>
+          <video src={item.url} controls autoplay muted loop disablepictureinpicture controlslist="nopictureinpicture"></video>
         {:else}
           <img src={item.url} alt={item.alt} />
         {/if}
       {/key}
     </div>
     <div class="foot">
-      <button type="button" class="b" aria-label="Previous image" disabled={lightbox.index <= 0} onclick={() => stepLightbox(-1)}>‹</button>
-      <button type="button" class="b" aria-label="Next image" disabled={lightbox.index >= lightbox.items.length - 1} onclick={() => stepLightbox(1)}>›</button>
+      <button type="button" class="b" aria-label="Previous image" disabled={!many} onclick={() => stepLightbox(-1)}>‹</button>
+      <button type="button" class="b" aria-label="Next image" disabled={!many} onclick={() => stepLightbox(1)}>›</button>
       {#if many}<span class="n">{lightbox.index + 1} / {lightbox.items.length}</span>{/if}
       <span class="name" title={item.abs}>{item.name}</span>
       <button type="button" class="b txt" onclick={() => void copyText(item.abs || item.name, "Copied path", { clipboard: navigator.clipboard, toasts })}>Copy path</button>
@@ -58,14 +58,26 @@
     background: var(--bg-raised);
     color: var(--text);
     box-shadow: var(--shadow-pop);
-    max-width: 94vw;
-    max-height: 94vh;
+    /* A fixed size, whatever the media: the largest that fits the viewport, minus a margin a click
+       can land in to close it. The footer sits at the bottom, so Prev/Next never move. */
+    --lb-margin: 24px;
+    box-sizing: border-box;
+    width: calc(100vw - 2 * var(--lb-margin));
+    height: calc(100vh - 2 * var(--lb-margin));
+    max-width: none;
+    max-height: none;
     overflow: hidden;
+  }
+  dialog[open] {
+    display: flex;
+    flex-direction: column;
   }
   dialog::backdrop {
     background: rgb(0 0 0 / 0.72);
   }
   .media {
+    flex: 1;
+    min-height: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -73,12 +85,14 @@
   }
   .media img,
   .media video {
+    /* Natural size, never upscaled: it only shrinks to fit the frame, and sits centred in it. */
     display: block;
-    max-width: 92vw;
-    max-height: 86vh;
+    max-width: 100%;
+    max-height: 100%;
     object-fit: contain;
   }
   .foot {
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--space-2);
