@@ -17,6 +17,9 @@ Ground rules from the epic:
   nothing new. That includes the existing writes: sign-off approve/dispute,
   agent-question answers, priority, the close-candidate triage toggle, and the
   `O` field editor.
+  - Approval approve/reject (`POST /api/v1/issues/{id}/approval` and the bulk
+    `POST /api/v1/approval/approve`) was added at the user's request (beads-c3r),
+    an explicit exception to "parity only": the TUI has no such write.
 - No graph view.
 - `--export-pages` and `pkg/export/viewer_assets` stay untouched. They are
   reference only.

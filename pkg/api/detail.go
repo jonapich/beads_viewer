@@ -213,6 +213,7 @@ func buildIssueDetail(v *View, issue *model.Issue) IssueDetail {
 		item := signoffOf(*issue)
 		d.Signoff = &item
 	}
+	d.Approval = agentdesk.ApprovalOf(*issue)
 	d.Decision = decisionOf(issue)
 
 	for _, c := range issue.Comments {
@@ -348,6 +349,23 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// handleApproval serves GET /api/v1/approval: the open beads waiting for the
+// user's approval, grouped by epic, as agentdesk.BuildApprovals returns them.
+func (s *server) handleApproval(w http.ResponseWriter, r *http.Request) {
+	v := s.snapshotView(w, r)
+	if v == nil {
+		return
+	}
+	writeView(w, r, v, func() any {
+		built := agentdesk.BuildApprovals(v.Snap.Issues)
+		out := ApprovalResponse{Total: built.Total, Groups: built.Groups}
+		if out.Groups == nil {
+			out.Groups = []agentdesk.ApprovalGroup{}
+		}
+		return out
+	})
 }
 
 // handleSignoff serves GET /api/v1/signoff: the closed beads awaiting sign-off,

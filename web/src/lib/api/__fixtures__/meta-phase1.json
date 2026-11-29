@@ -7,6 +7,7 @@
     "writes": false
   },
   "counts": {
+    "approval_pending": 0,
     "awaiting": 1,
     "blocked": 0,
     "closed": 1,

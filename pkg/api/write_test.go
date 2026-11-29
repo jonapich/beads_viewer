@@ -52,6 +52,10 @@ func (f *fakeWriter) Signoff(_ context.Context, approve bool, note string) (trac
 	return f.do(fmt.Sprintf("signoff approve=%v note=%q", approve, note))
 }
 
+func (f *fakeWriter) Approval(_ context.Context, approve bool, note string) (tracker.Result, error) {
+	return f.do(fmt.Sprintf("approval approve=%v note=%q", approve, note))
+}
+
 func (f *fakeWriter) AnswerQuestion(_ context.Context, text, removeLabel string) (tracker.Result, error) {
 	return f.do(fmt.Sprintf("answer text=%q remove=%s", text, removeLabel))
 }

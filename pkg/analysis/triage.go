@@ -36,10 +36,11 @@ func isActionableStatus(status model.Status) bool {
 }
 
 // isWithheldIssue reports whether an issue is parked via Pinned, Ephemeral, or
-// IsTemplate metadata flags and must therefore be withheld from claiming,
-// top_picks, and readiness-blocked counts.
+// IsTemplate metadata flags, or waits for the user's approval (the needs-approval
+// label, which bd ready excludes too), and must therefore be withheld from
+// claiming, top_picks, and readiness-blocked counts.
 func isWithheldIssue(issue *model.Issue) bool {
-	return issue != nil && (issue.Ephemeral || issue.Pinned || issue.IsTemplate)
+	return issue != nil && (issue.Ephemeral || issue.Pinned || issue.IsTemplate || issue.HasLabel(model.LabelNeedsApproval))
 }
 
 // TriageResult is the unified output for --robot-triage
@@ -2070,6 +2071,8 @@ func GenerateTriageReasons(ctx TriageReasonContext) TriageReasons {
 			actionHint = "Pinned issue - do not claim"
 		case ctx.Issue.IsTemplate:
 			actionHint = "Template issue - do not claim"
+		case ctx.Issue.HasLabel(model.LabelNeedsApproval):
+			actionHint = "Waiting for the user's approval - do not claim"
 		default:
 			actionHint = "Ephemeral issue - do not claim"
 		}
@@ -2192,6 +2195,8 @@ func GenerateTriageReasons(ctx TriageReasonContext) TriageReasons {
 			reasons = append(reasons, "📌 Pinned issue - not claimable work")
 		case ctx.Issue.IsTemplate:
 			reasons = append(reasons, "📋 Template issue - not claimable work")
+		case ctx.Issue.HasLabel(model.LabelNeedsApproval):
+			reasons = append(reasons, "🛑 Waiting for the user's approval - not claimable work")
 		default:
 			reasons = append(reasons, "⏸️ Ephemeral issue - not claimable work")
 		}

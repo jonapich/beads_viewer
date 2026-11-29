@@ -165,6 +165,10 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request) {
 		s.handleSearch(w, r)
 	case "/api/v1/signoff":
 		s.handleSignoff(w, r)
+	case "/api/v1/approval":
+		s.handleApproval(w, r)
+	case "/api/v1/approval/approve":
+		s.handleApproveAll(w, r)
 	case "/api/v1/inbox":
 		s.handleInbox(w, r)
 	case "/api/v1/pipeline":

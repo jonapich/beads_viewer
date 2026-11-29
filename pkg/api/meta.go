@@ -75,6 +75,8 @@ func (s *server) buildMeta(v *View, rs *reloadStatus) MetaResponse {
 
 			Awaiting:       awaiting,
 			SignoffPending: signoffs,
+
+			ApprovalPending: agentdesk.ApprovalCount(snap.Issues),
 		},
 		Capabilities: MetaCaps{Writes: writable(snap), Events: s.cfg.Store.Watching(), Files: s.fileSet != nil, Reveal: s.canReveal(v)},
 		Generation:   v.Gen,

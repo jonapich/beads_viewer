@@ -21,6 +21,8 @@ import (
 // The write endpoints (beads-c2o.19), one per quick action the TUI has:
 //
 //	POST   /api/v1/issues/{id}/signoff                {approve, note}
+//	POST   /api/v1/issues/{id}/approval               {approve, note}
+//	POST   /api/v1/approval/approve                   {ids}
 //	POST   /api/v1/issues/{id}/answer                 {option, text}
 //	PUT    /api/v1/issues/{id}/priority               {priority}
 //	PUT    /api/v1/issues/{id}/labels/close-candidate
@@ -47,6 +49,7 @@ const (
 // Sub-paths after /api/v1/issues/{id}/ that are writes.
 const (
 	subSignoff        = "signoff"
+	subApproval       = "approval"
 	subAnswer         = "answer"
 	subPriority       = "priority"
 	subCloseCandidate = "labels/close-candidate"
@@ -56,6 +59,7 @@ const (
 // replace it through Config.newWriter.
 type issueWriter interface {
 	Signoff(ctx context.Context, approve bool, note string) (tracker.Result, error)
+	Approval(ctx context.Context, approve bool, note string) (tracker.Result, error)
 	AnswerQuestion(ctx context.Context, text, removeLabel string) (tracker.Result, error)
 	SetPriority(ctx context.Context, p int) (tracker.Result, error)
 	SetLabel(ctx context.Context, label string, on bool) (tracker.Result, error)
@@ -81,7 +85,7 @@ func (s *server) writerFor(issue model.Issue, sourcePath string) (issueWriter, e
 
 func isWriteSub(sub string) bool {
 	switch sub {
-	case subSignoff, subAnswer, subPriority, subCloseCandidate:
+	case subSignoff, subApproval, subAnswer, subPriority, subCloseCandidate:
 		return true
 	}
 	return false
@@ -163,6 +167,11 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 			writeError(w, http.StatusConflict, "conflict", id+" is no longer awaiting sign-off")
 			return
 		}
+	case subApproval:
+		if closedLike(issue.Status) || agentdesk.ApprovalState(*issue) != agentdesk.ApprovalPending {
+			writeError(w, http.StatusConflict, "conflict", id+" is no longer awaiting approval")
+			return
+		}
 	case subAnswer:
 		d := decisionOf(issue)
 		if d == nil {
@@ -208,6 +217,8 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 	switch sub {
 	case subSignoff:
 		res, err = wr.Signoff(wctx, req.approve, req.note)
+	case subApproval:
+		res, err = wr.Approval(wctx, req.approve, req.note)
 	case subAnswer:
 		res, err = wr.AnswerQuestion(wctx, req.text, removeLabel)
 	case subPriority:
@@ -305,36 +316,191 @@ func writeTrackerError(w http.ResponseWriter, err error, res tracker.Result, tim
 	writeError(w, status, code, msg)
 }
 
-// decodeWriteBody reads and validates the JSON body of sub into req. It writes
-// the error response and returns false when the request is not acceptable.
-func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub string, req *writeRequest) bool {
+// decodeJSONBody reads the one JSON object of a write body into dst: the media
+// type must be application/json, the body at most maxWriteBody, unknown fields
+// and trailing data are refused. It writes the error response and returns false
+// when the body is not acceptable.
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "send the body as application/json")
 		return false
 	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxWriteBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid request body: "+err.Error())
+		return false
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid request body: unexpected data after the JSON value")
+		return false
+	}
+	return true
+}
+
+// maxApproveIDs caps one POST /api/v1/approval/approve.
+const maxApproveIDs = 100
+
+// handleApproveAll serves POST /api/v1/approval/approve {ids}: it approves each
+// id in order through the same tracker operation as the single approval, then
+// reloads the store once and answers with the ids approved and the ones that
+// failed. The steps follow handleIssueWrite: validate the body (400), take the
+// write semaphore, look every issue up and check the tracker accepts writes (403
+// before anything runs), then write. An id that is unknown, no longer pending or
+// whose approval fails is reported in failed and does not stop the others;
+// repeated ids count once.
+func (s *server) handleApproveAll(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "use POST")
+		return
+	}
+	store := s.cfg.Store
+	if store == nil || store.Current() == nil {
+		writeError(w, http.StatusServiceUnavailable, "not_ready", "no tracker data is loaded")
+		return
+	}
+	var body ApproveAllRequest
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	bad := func(msg string) {
+		writeError(w, http.StatusBadRequest, "bad_request", msg)
+	}
+	if len(body.IDs) == 0 {
+		bad("ids must name at least one issue")
+		return
+	}
+	if len(body.IDs) > maxApproveIDs {
+		bad(fmt.Sprintf("ids is longer than %d", maxApproveIDs))
+		return
+	}
+	var ids []string
+	for _, id := range body.IDs {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			bad("ids must not hold an empty id")
+			return
+		}
+		if msg := checkText("id", id); msg != "" {
+			bad(msg)
+			return
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+
+	unlock, err := store.lockWrite(r.Context())
+	if err != nil {
+		if errors.Is(err, errStoreClosed) {
+			writeError(w, http.StatusServiceUnavailable, "shutting_down", "bv serve is shutting down")
+		} else {
+			writeError(w, http.StatusServiceUnavailable, "cancelled", "the write was cancelled before it ran; nothing was changed")
+		}
+		return
+	}
+	defer unlock()
+
+	out := ApproveAllResponse{Approved: []string{}, Failed: []ApproveFailure{}}
+	fail := func(id, msg string) { out.Failed = append(out.Failed, ApproveFailure{ID: id, Message: msg}) }
+
+	// Resolve every id first: a read-only tracker answers 403 before any write.
+	v := store.Current()
+	writers := make(map[string]issueWriter, len(ids))
+	pending := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		issue := v.Snap.Issue(id)
+		if issue == nil {
+			continue
+		}
+		wr, err := s.writerFor(*issue, store.path)
+		if err != nil {
+			writeError(w, http.StatusForbidden, "read_only", err.Error())
+			return
+		}
+		writers[id] = wr
+		pending[id] = !closedLike(issue.Status) && agentdesk.ApprovalState(*issue) == agentdesk.ApprovalPending
+	}
+
+	timeout := s.cfg.writeTimeout
+	if timeout <= 0 {
+		timeout = defaultWriteTimeout
+	}
+	var refreshErr error
+	for _, id := range ids {
+		switch {
+		case writers[id] == nil:
+			fail(id, "no such issue")
+			continue
+		case !pending[id]:
+			fail(id, id+" is not awaiting approval")
+			continue
+		}
+		// As in handleIssueWrite: bd runs to completion even when the client hangs
+		// up or bv is told to stop.
+		wctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), timeout)
+		res, err := writers[id].Approval(wctx, true, "")
+		cancel()
+		if res.RefreshErr != nil {
+			refreshErr = res.RefreshErr
+		}
+		if err != nil {
+			var cmdErr *tracker.CommandError
+			msg := err.Error()
+			switch {
+			case errors.Is(err, context.DeadlineExceeded):
+				msg = fmt.Sprintf("the tracker did not finish within %s", timeout)
+			case errors.As(err, &cmdErr) && cmdErr.Stderr != "":
+				msg = cmdErr.Stderr
+			}
+			fail(id, msg)
+			continue
+		}
+		out.Approved = append(out.Approved, id)
+	}
+
+	// One reload for the whole batch; with nothing written the view stands.
+	cur, reloadErr := v, error(nil)
+	if len(out.Approved) > 0 {
+		cur, reloadErr = store.reload()
+	}
+	out.Generation, out.DataHash = cur.Gen, cur.Snap.DataHash
+	switch {
+	case refreshErr != nil:
+		out.Warning = fmt.Sprintf("Saved, but refreshing the export failed: %v. The list may lag until the next change.", refreshErr)
+	case reloadErr != nil:
+		out.Warning = fmt.Sprintf("Saved, but reloading the tracker failed: %v. The list may lag until the next change.", reloadErr)
+	case store.ctx.Err() != nil:
+		out.Warning = "Saved, but bv serve is shutting down; the list will not update."
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// decodeWriteBody reads and validates the JSON body of sub into req. It writes
+// the error response and returns false when the request is not acceptable.
+func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub string, req *writeRequest) bool {
 	bad := func(msg string) bool {
 		writeError(w, http.StatusBadRequest, "bad_request", msg)
 		return false
 	}
 	var dst any
 	var signoff SignoffRequest
+	var approval ApprovalRequest
 	var answer AnswerRequest
 	var prio PriorityRequest
 	switch sub {
 	case subSignoff:
 		dst = &signoff
+	case subApproval:
+		dst = &approval
 	case subAnswer:
 		dst = &answer
 	default:
 		dst = &prio
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxWriteBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil {
-		return bad("invalid request body: " + err.Error())
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return bad("invalid request body: unexpected data after the JSON value")
+	if !decodeJSONBody(w, r, dst) {
+		return false
 	}
 
 	switch sub {
@@ -353,6 +519,15 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 		if !req.approve && req.note == "" {
 			return bad("a dispute needs a note")
 		}
+	case subApproval:
+		if approval.Approve == nil {
+			return bad("approve is required")
+		}
+		if msg := checkText("note", approval.Note); msg != "" {
+			return bad(msg)
+		}
+		req.approve = *approval.Approve
+		req.note = strings.TrimSpace(approval.Note)
 	case subAnswer:
 		if msg := checkText("text", answer.Text); msg != "" {
 			return bad(msg)

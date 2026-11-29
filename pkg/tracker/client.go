@@ -208,6 +208,58 @@ func (c *Client) signoffOps(approve bool, note string) []op {
 	return ops
 }
 
+// Approval approves or rejects an open bead waiting for the user's approval
+// (the needs-approval gate, beads-c3r).
+//
+// On bd it runs `bd approval --json --approve [--note=<note>]` or
+// `--reject [--note=<note>]`, which does the whole job in one command (a
+// rejection closes the bead). A tracker without `approval` (br, or an older bd)
+// gets the equivalent sequence: approve removes needs-approval and sets metadata
+// approval=approved with approval_at/approval_by; reject closes the bead with
+// reason "Rejected: <note>" (or "Rejected by the user"), then removes the label
+// and sets approval=rejected, approval_at/approval_by and approval_note.
+func (c *Client) Approval(ctx context.Context, approve bool, note string) (Result, error) {
+	return c.write(ctx, c.approvalOps(approve, note))
+}
+
+// approvalBy is the approval_by value the fallback records: bv has no user name
+// of its own, and bd's native command records its own actor.
+const approvalBy = "bv"
+
+func (c *Client) approvalOps(approve bool, note string) []op {
+	state := agentdesk.ApprovalApproved
+	if !approve {
+		state = agentdesk.ApprovalRejected
+	}
+	mark := []string{"update", "--json", "--remove-label=" + agentdesk.LabelNeedsApproval,
+		"--set-metadata=" + agentdesk.ApprovalMetaKey + "=" + state,
+		"--set-metadata=approval_at=" + time.Now().UTC().Format(time.RFC3339),
+		"--set-metadata=approval_by=" + approvalBy}
+	if note != "" {
+		mark = append(mark, "--set-metadata=approval_note="+note)
+	}
+	var ops []op
+	if !approve {
+		reason := "Rejected by the user"
+		if note != "" {
+			reason = "Rejected: " + note
+		}
+		ops = append(ops, op{args: []string{"close", "--json", "--reason=" + reason}})
+	}
+	ops = append(ops, op{args: mark})
+	if c.origin.Tracker == "bd" {
+		native := []string{"approval", "--json", "--approve"}
+		if !approve {
+			native = []string{"approval", "--json", "--reject"}
+		}
+		if note != "" {
+			native = append(native, "--note="+note)
+		}
+		ops = []op{{args: native, fallback: ops}}
+	}
+	return ops
+}
+
 // Update saves diff to the client's issue after an optimistic conflict check:
 // it re-reads the issue through the tracker and returns ErrConflict when it no
 // longer matches the issue the client was built from. This is not an atomic

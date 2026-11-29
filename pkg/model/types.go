@@ -545,6 +545,20 @@ func (i Issue) IsDeferredAt(now time.Time) bool {
 	return i.DeferUntil != nil && i.DeferUntil.After(now)
 }
 
+// LabelNeedsApproval is the label bd's approval gate puts on a bead the user has
+// not cleared yet. bd ready excludes it, so bv's readiness does too.
+const LabelNeedsApproval = "needs-approval"
+
+// HasLabel reports whether the issue carries label.
+func (i Issue) HasLabel(label string) bool {
+	for _, l := range i.Labels {
+		if l == label {
+			return true
+		}
+	}
+	return false
+}
+
 // IsClosedLikeStatus reports whether s represents a closed or tombstoned state.
 func IsClosedLikeStatus(s Status) bool {
 	norm := s.Normalize()

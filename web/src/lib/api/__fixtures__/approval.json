@@ -1,0 +1,45 @@
+{
+  "groups": [
+    {
+      "epic": "ap-epic",
+      "epic_title": "Checkout rework",
+      "items": [
+        {
+          "created_at": "2026-03-03T09:00:00Z",
+          "created_by": "agent",
+          "epic": "ap-epic",
+          "id": "ap-2",
+          "issue_type": "task",
+          "priority": 1,
+          "state": "pending",
+          "title": "Payment retry"
+        },
+        {
+          "created_at": "2026-03-02T09:00:00Z",
+          "created_by": "agent",
+          "epic": "ap-epic",
+          "id": "ap-1",
+          "issue_type": "task",
+          "priority": 2,
+          "state": "pending",
+          "title": "Guest checkout"
+        }
+      ]
+    },
+    {
+      "epic": "",
+      "items": [
+        {
+          "created_at": "2026-03-05T09:00:00Z",
+          "created_by": "agent",
+          "id": "ap-solo",
+          "issue_type": "task",
+          "priority": 0,
+          "state": "pending",
+          "title": "Loose end"
+        }
+      ]
+    }
+  ],
+  "total": 3
+}

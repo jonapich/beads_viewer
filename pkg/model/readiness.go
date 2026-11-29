@@ -30,19 +30,21 @@ type ReadinessIndex struct {
 // Keep only decision inputs. Copy dependency values into a single slab across
 // the index instead of cloning display text, comments and separately allocated edges.
 type readinessIssue struct {
-	Status        Status
-	IssueType     IssueType
-	Assignee      string
-	DeferUntil    *time.Time
-	Dependencies  []readinessDependency
-	Ephemeral     bool
-	Pinned        bool
-	IsTemplate    bool
+	Status       Status
+	IssueType    IssueType
+	Assignee     string
+	DeferUntil   *time.Time
+	Dependencies []readinessDependency
+	Ephemeral    bool
+	Pinned       bool
+	IsTemplate   bool
+	// NeedsApproval is the needs-approval label: bd ready excludes it.
+	NeedsApproval bool
 	hasParentEdge bool
 }
 
 func (issue readinessIssue) isWithheldFromReady() bool {
-	return issue.Ephemeral || issue.Pinned || issue.IsTemplate
+	return issue.Ephemeral || issue.Pinned || issue.IsTemplate || issue.NeedsApproval
 }
 
 type readinessDependency struct {
@@ -111,12 +113,13 @@ func NewReadinessIndex(issues []Issue) *ReadinessIndex {
 	for idx := 0; idx < n; idx++ {
 		src := &issues[lastRow[idx]]
 		owned := readinessIssue{
-			Status:     src.Status,
-			IssueType:  src.IssueType,
-			Assignee:   src.Assignee,
-			Ephemeral:  src.Ephemeral,
-			Pinned:     src.Pinned,
-			IsTemplate: src.IsTemplate,
+			Status:        src.Status,
+			IssueType:     src.IssueType,
+			Assignee:      src.Assignee,
+			Ephemeral:     src.Ephemeral,
+			Pinned:        src.Pinned,
+			IsTemplate:    src.IsTemplate,
+			NeedsApproval: src.HasLabel(LabelNeedsApproval),
 		}
 		if src.DeferUntil != nil {
 			deferSlab[deferPos] = *src.DeferUntil
@@ -272,12 +275,13 @@ func NewReadinessIndexFromMap(issues map[string]Issue, extra *Issue) *ReadinessI
 	for idx, id := range ids {
 		src := lookup(id)
 		owned := readinessIssue{
-			Status:     src.Status,
-			IssueType:  src.IssueType,
-			Assignee:   src.Assignee,
-			Ephemeral:  src.Ephemeral,
-			Pinned:     src.Pinned,
-			IsTemplate: src.IsTemplate,
+			Status:        src.Status,
+			IssueType:     src.IssueType,
+			Assignee:      src.Assignee,
+			Ephemeral:     src.Ephemeral,
+			Pinned:        src.Pinned,
+			IsTemplate:    src.IsTemplate,
+			NeedsApproval: src.HasLabel(LabelNeedsApproval),
 		}
 		if src.DeferUntil != nil {
 			deferSlab[deferPos] = *src.DeferUntil

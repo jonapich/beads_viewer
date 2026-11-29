@@ -1,0 +1,13 @@
+{
+  "approved": [
+    "ap-1"
+  ],
+  "data_hash": "021faf9649973761fdc143e1df8e501d30e1b8a47bba21f80c292d484105a029",
+  "failed": [
+    {
+      "id": "ap-2",
+      "message": "bd: ap-2 is locked"
+    }
+  ],
+  "generation": 3
+}

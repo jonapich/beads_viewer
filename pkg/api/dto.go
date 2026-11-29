@@ -88,6 +88,10 @@ type MetaCounts struct {
 	// agentdesk.BadgeCounts, like the TUI footer, and drive the nav badge.
 	Awaiting       int `json:"awaiting"`
 	SignoffPending int `json:"signoff_pending"`
+	// ApprovalPending is the open beads waiting for the user's approval (the
+	// needs-approval gate): GET /api/v1/approval's total, from
+	// agentdesk.ApprovalCount.
+	ApprovalPending int `json:"approval_pending"`
 }
 
 // MetaCaps tells the client what the server can do.
@@ -334,7 +338,9 @@ type IssueDetail struct {
 	Graph  *DetailGraph  `json:"graph,omitempty"`
 
 	// Signoff is present when the issue is in the sign-off flow (any state).
-	Signoff  *SignoffDTO      `json:"signoff,omitempty"`
+	Signoff *SignoffDTO `json:"signoff,omitempty"`
+	// Approval is present when the issue is in the approval flow (any state).
+	Approval *ApprovalDTO     `json:"approval,omitempty"`
 	Decision *DecisionInfo    `json:"decision,omitempty"`
 	Links    []agentdesk.Link `json:"links"`
 	Comments []CommentDTO     `json:"comments"`
@@ -372,6 +378,17 @@ type SignoffGroupDTO struct {
 type SignoffResponse struct {
 	Total  int               `json:"total"`
 	Groups []SignoffGroupDTO `json:"groups"`
+}
+
+// ApprovalDTO is the approval state of one issue: "pending", "approved" or
+// "rejected", and once decided when, by whom and the note.
+type ApprovalDTO = agentdesk.ApprovalRecord
+
+// ApprovalResponse is GET /api/v1/approval: the open beads pending approval,
+// grouped by epic, in agentdesk.BuildApprovals order.
+type ApprovalResponse struct {
+	Total  int                       `json:"total"`
+	Groups []agentdesk.ApprovalGroup `json:"groups"`
 }
 
 // TriageResponse is GET /api/v1/triage: close to robot-triage, but GUI-specific
@@ -496,6 +513,38 @@ type PlanItem struct {
 type SignoffRequest struct {
 	Approve *bool  `json:"approve"`
 	Note    string `json:"note,omitempty"`
+}
+
+// ApprovalRequest is the body of POST /api/v1/issues/{id}/approval. Approve is
+// required. The note is optional: with a rejection it is the reason (recorded as
+// the close reason), with an approval a remark kept as approval_note.
+type ApprovalRequest struct {
+	Approve *bool  `json:"approve"`
+	Note    string `json:"note,omitempty"`
+}
+
+// ApproveAllRequest is the body of POST /api/v1/approval/approve: one to
+// maxApproveIDs issue ids to approve, in order.
+type ApproveAllRequest struct {
+	IDs []string `json:"ids"`
+}
+
+// ApproveFailure is one id POST /api/v1/approval/approve could not approve.
+type ApproveFailure struct {
+	ID      string `json:"id"`
+	Message string `json:"message"`
+}
+
+// ApproveAllResponse is the 200 body of POST /api/v1/approval/approve: the ids
+// approved and the ones that failed, both in request order and never null. The
+// store is reloaded once after the last id, so Generation and DataHash are the
+// view after all of them (as in WriteResponse). Warning is as in WriteResponse.
+type ApproveAllResponse struct {
+	Approved   []string         `json:"approved"`
+	Failed     []ApproveFailure `json:"failed"`
+	Generation uint64           `json:"generation"`
+	DataHash   string           `json:"data_hash"`
+	Warning    string           `json:"warning,omitempty"`
 }
 
 // AnswerRequest is the body of POST /api/v1/issues/{id}/answer: the option key
