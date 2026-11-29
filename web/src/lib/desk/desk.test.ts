@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { InboxResponse, PipelineResponse, SignoffResponse, SliceMetricsResponse } from "../api/types";
+import type { ApprovalResponse, InboxResponse, PipelineResponse, SignoffResponse, SliceMetricsResponse } from "../api/types";
 import {
+  DESK_TABS,
+  TAB_LABEL,
   answerSummary,
+  approvalGroups,
   badgeCount,
   badgeTitle,
   defaultTab,
@@ -34,6 +37,7 @@ import {
 } from "./desk";
 import inbox from "../api/__fixtures__/inbox.json";
 import signoff from "../api/__fixtures__/signoff.json";
+import approval from "../api/__fixtures__/approval.json";
 import pipeline from "../api/__fixtures__/pipeline.json";
 import sliceMetrics from "../api/__fixtures__/slice-metrics.json";
 
@@ -62,13 +66,23 @@ describe("tabs", () => {
     expect(parseTab(null)).toBeNull();
   });
 
-  it("opens on the inbox, or on the sign-offs when the inbox is empty and some are pending", () => {
-    expect(defaultTab(3, 2)).toBe("inbox");
-    expect(defaultTab(0, 2)).toBe("signoff");
-    expect(defaultTab(0, 0)).toBe("inbox");
-    expect(defaultTab(0, null)).toBe("inbox");
-    expect(defaultTab(null, 5)).toBe("inbox"); // not loaded yet: the inbox stands in
-    expect(defaultTab(1, 0)).toBe("inbox");
+  it("lists the tabs in order: Inbox, Approval, Sign-off, Pipeline, Metrics", () => {
+    expect(DESK_TABS).toEqual(["inbox", "approval", "signoff", "pipeline", "metrics"]);
+    expect(DESK_TABS.map((t) => TAB_LABEL[t])).toEqual(["Inbox", "Approval", "Sign-off", "Pipeline", "Metrics"]);
+    expect(parseTab("approval")).toBe("approval");
+  });
+
+  it("opens on the inbox, else the approvals, else the sign-offs, else the inbox", () => {
+    expect(defaultTab(3, 4, 2)).toBe("inbox");
+    expect(defaultTab(1, 0, 0)).toBe("inbox");
+    expect(defaultTab(0, 4, 2)).toBe("approval");
+    expect(defaultTab(0, 1, 0)).toBe("approval");
+    expect(defaultTab(0, 0, 2)).toBe("signoff");
+    expect(defaultTab(0, 0, 0)).toBe("inbox");
+    expect(defaultTab(0, null, 2)).toBe("signoff");
+    expect(defaultTab(0, 3, null)).toBe("approval");
+    expect(defaultTab(0, null, null)).toBe("inbox");
+    expect(defaultTab(null, 5, 5)).toBe("inbox"); // not loaded yet: the inbox stands in
   });
 });
 
@@ -92,6 +106,26 @@ describe("rows from the API", () => {
     expect(rows).toHaveLength((signoff as SignoffResponse).total);
     expect(rows[0]).toMatchObject({ id: "fx-done", kind: "signoff", noNote: false });
     expect(rows[0]?.at).toBeTruthy();
+  });
+
+  it("maps the approval fixture: type, creator, creation time and the server's order", () => {
+    const groups = approvalGroups(approval as ApprovalResponse);
+    expect(groups.map((g) => g.epic)).toEqual(["ap-epic", ""]);
+    expect(groups[0]?.title).toBe("Checkout rework");
+    expect(groups[1]?.title).toBeUndefined();
+    const rows = flatRows(groups);
+    expect(rows.map((r) => r.id)).toEqual(["ap-2", "ap-1", "ap-solo"]);
+    expect(rows).toHaveLength((approval as ApprovalResponse).total);
+    expect(rows[0]).toMatchObject({ id: "ap-2", kind: "approval", issueType: "task", createdBy: "agent", priority: 1, ready: false, noNote: false });
+    expect(rows[0]?.at).toBe("2026-03-03T09:00:00Z");
+  });
+
+  it("leaves createdBy off a bead with no creator", () => {
+    const resp: ApprovalResponse = {
+      total: 1,
+      groups: [{ epic: "", items: [{ id: "x", title: "X", issue_type: "bug", priority: 2, created_at: "2026-03-01T00:00:00Z", state: "pending" }] }],
+    };
+    expect(flatRows(approvalGroups(resp))[0]).not.toHaveProperty("createdBy");
   });
 
   it("flags a sign-off with no sign-off comment", () => {
@@ -224,36 +258,47 @@ describe("pane helpers", () => {
   });
 
   it("builds the summary line", () => {
-    expect(summaryParts({ inbox: 3, ready: 1, signoff: 2 }).map((p) => `${p.n} ${p.text} ${p.tab}`)).toEqual([
+    expect(summaryParts({ inbox: 3, approval: 4, ready: 1, signoff: 2 }).map((p) => `${p.n} ${p.text} ${p.tab}`)).toEqual([
       "3 questions await you inbox",
+      "4 beads await approval approval",
       "1 ready to judge inbox",
       "2 sign-offs pending signoff",
     ]);
-    expect(summaryParts({ inbox: 1, ready: 0, signoff: 1 }).map((p) => p.text)).toEqual(["question awaits you", "sign-off pending"]);
-    const withPipe = summaryParts({ inbox: 0, ready: 0, signoff: 0, pipeline: { total: 4, stale: 1 } });
+    expect(summaryParts({ inbox: 1, approval: 1, ready: 0, signoff: 1 }).map((p) => p.text)).toEqual([
+      "question awaits you",
+      "bead awaits approval",
+      "sign-off pending",
+    ]);
+    const withPipe = summaryParts({ inbox: 0, approval: 0, ready: 0, signoff: 0, pipeline: { total: 4, stale: 1 } });
     expect(withPipe.at(-1)).toEqual({ n: 4, text: "in progress (1 stale)", tab: "pipeline" });
-    expect(summaryParts({ inbox: 0, ready: 0, signoff: 0, pipeline: { total: 2, stale: 0 } }).at(-1)?.text).toBe("in progress");
-    expect(summaryParts({ inbox: 0, ready: 0, signoff: 0, pipeline: null }).some((p) => p.tab === "pipeline")).toBe(false);
+    expect(summaryParts({ inbox: 0, approval: 0, ready: 0, signoff: 0, pipeline: { total: 2, stale: 0 } }).at(-1)?.text).toBe("in progress");
+    expect(summaryParts({ inbox: 0, approval: 0, ready: 0, signoff: 0, pipeline: null }).some((p) => p.tab === "pipeline")).toBe(false);
+  });
+
+  it("leaves the approval part out when nothing awaits approval", () => {
+    expect(summaryParts({ inbox: 2, approval: 0, ready: 0, signoff: 1 }).some((p) => p.tab === "approval")).toBe(false);
   });
 });
 
 describe("nav badge", () => {
-  it("adds the questions and the sign-offs, 0 until meta arrived", () => {
-    expect(badgeCount({ awaiting: 3, signoff_pending: 2 })).toBe(5);
-    expect(badgeCount({ awaiting: 0, signoff_pending: 0 })).toBe(0);
+  it("adds the questions, the approvals and the sign-offs, 0 until meta arrived", () => {
+    expect(badgeCount({ awaiting: 3, approval_pending: 4, signoff_pending: 2 })).toBe(9);
+    expect(badgeCount({ awaiting: 0, approval_pending: 0, signoff_pending: 0 })).toBe(0);
+    expect(badgeCount({ awaiting: 0, approval_pending: 2, signoff_pending: 0 })).toBe(2);
     expect(badgeCount(null)).toBe(0);
     expect(badgeCount(undefined)).toBe(0);
   });
 
-  it("titles it with both counts", () => {
-    expect(badgeTitle({ awaiting: 3, signoff_pending: 2 })).toBe("3 questions · 2 sign-offs");
-    expect(badgeTitle({ awaiting: 1, signoff_pending: 1 })).toBe("1 question · 1 sign-off");
+  it("titles it with all three counts", () => {
+    expect(badgeTitle({ awaiting: 3, approval_pending: 4, signoff_pending: 2 })).toBe("3 questions · 4 approvals · 2 sign-offs");
+    expect(badgeTitle({ awaiting: 1, approval_pending: 1, signoff_pending: 1 })).toBe("1 question · 1 approval · 1 sign-off");
   });
 });
 
 describe("tab kinds", () => {
   it("separates the tabs you act on from the tables you look at", () => {
     expect(isListTab("inbox")).toBe(true);
+    expect(isListTab("approval")).toBe(true);
     expect(isListTab("signoff")).toBe(true);
     expect(isListTab("pipeline")).toBe(false);
     expect(isListTab("metrics")).toBe(false);

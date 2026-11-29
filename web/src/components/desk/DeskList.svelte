@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { OUTCOME_LABEL, readyCount, type DeskGroup, type DeskTab, type Outcomes } from "../../lib/desk/desk";
+  import { OUTCOME_LABEL, readyCount, unhandledCount, type DeskGroup, type ListTab, type Outcomes } from "../../lib/desk/desk";
   import { relTime } from "../../lib/issues/detail";
+  import { READ_ONLY_TITLE } from "../../lib/issues/writes";
   import PriorityPill from "../issues/PriorityPill.svelte";
   import StatusGlyph from "../issues/StatusGlyph.svelte";
+  import TypeIcon from "../issues/TypeIcon.svelte";
 
   interface Props {
-    tab: DeskTab;
+    tab: ListTab;
     groups: readonly DeskGroup[];
     selectedId: string | null;
     outcomes: Outcomes;
@@ -14,20 +16,45 @@
     /** Rows whose write failed, with the reason: no outcome, not muted, tagged "Not saved". */
     failed: ReadonlyMap<string, string>;
     now: number;
+    /** The tracker takes no writes: "Approve all" is disabled. */
+    readOnly?: boolean;
     onselect: (id: string) => void;
+    /** Approval tab: approve these rows (the unhandled rows of one group) in one request. */
+    onapproveall?: (ids: string[]) => void;
   }
 
-  let { tab, groups, selectedId, outcomes, saving, failed, now, onselect }: Props = $props();
+  let { tab, groups, selectedId, outcomes, saving, failed, now, readOnly = false, onselect, onapproveall }: Props = $props();
+
+  /** The epic whose "Approve all" is waiting for its inline confirm. */
+  let confirming = $state<string | null>(null);
+  const LABEL: Record<ListTab, string> = { inbox: "Awaiting you", approval: "Pending approval", signoff: "Pending sign-offs" };
+
+  function approveAll(g: DeskGroup): void {
+    confirming = null;
+    onapproveall?.(g.rows.filter((r) => !outcomes.has(r.id)).map((r) => r.id));
+  }
 </script>
 
-<div class="list" role="group" aria-label={tab === "inbox" ? "Awaiting you" : "Pending sign-offs"}>
+<div class="list" role="group" aria-label={LABEL[tab]}>
   {#each groups as g (g.epic)}
     {@const ready = readyCount(g.rows, outcomes)}
+    {@const left = tab === "approval" ? unhandledCount([g], outcomes) : 0}
     <div class="gh">
       <span class="eid">{g.epic || "(no epic)"}</span>
       {#if g.title}<span class="et">{g.title}</span>{/if}
       <span class="gc">{g.rows.length}</span>
       {#if ready > 0}<span class="tag ok">{ready} ready to judge</span>{/if}
+      {#if left > 0}
+        {#if confirming === g.epic}
+          <span class="cf" role="group" aria-label="Confirm approving {left} {left === 1 ? 'bead' : 'beads'}">
+            <span class="cq">Approve {left} {left === 1 ? "bead" : "beads"}?</span>
+            <button type="button" class="gb primary" onclick={() => approveAll(g)}>Approve</button>
+            <button type="button" class="gb" onclick={() => (confirming = null)}>Cancel</button>
+          </span>
+        {:else}
+          <button type="button" class="gb ghost" disabled={readOnly} title={readOnly ? READ_ONLY_TITLE : ""} onclick={() => (confirming = g.epic)}>Approve all ({left})</button>
+        {/if}
+      {/if}
     </div>
     {#each g.rows as r (r.id)}
       {@const out = outcomes.get(r.id)}
@@ -49,6 +76,10 @@
             <span class="gl">
               {#if out}<span class="mark" data-outcome={out.kind} aria-hidden="true">{out.kind === "disputed" ? "!" : "✓"}</span>{:else}<StatusGlyph status="closed" />{/if}
             </span>
+          {:else if r.kind === "approval"}
+            <span class="gl">
+              {#if out}<span class="mark" data-outcome={out.kind} aria-hidden="true">{out.kind === "rejected" ? "✕" : "✓"}</span>{:else if r.issueType}<TypeIcon type={r.issueType} />{/if}
+            </span>
           {:else if out}
             <span class="mark" data-outcome={out.kind} aria-hidden="true">✓</span>
           {:else}
@@ -67,9 +98,11 @@
           {/if}
           {#if r.links > 0}<span class="lk" title="{r.links} {r.links === 1 ? 'link' : 'links'}">⧉{r.links}</span>{/if}
           <span class="pp"><PriorityPill priority={r.priority} /></span>
-          <span class="age">{r.at ? relTime(r.at, now) : ""}</span>
+          {#if r.kind !== "approval"}<span class="age">{r.at ? relTime(r.at, now) : ""}</span>{/if}
         </span>
-        {#if out?.note}
+        {#if r.kind === "approval"}
+          <span class="l2">{r.createdBy ? `by ${r.createdBy}` : ""}{r.createdBy && r.at ? " · " : ""}{r.at ? relTime(r.at, now) : ""}</span>
+        {:else if out?.note}
           <span class="l2">Answered: {out.note}</span>
         {:else if !out && r.kind === "design" && !r.ready && r.waitingOn}
           <span class="l2">Waiting on: {r.waitingOn}</span>
@@ -181,7 +214,8 @@
     color: var(--success);
     font-weight: 600;
   }
-  .mark[data-outcome="disputed"] {
+  .mark[data-outcome="disputed"],
+  .mark[data-outcome="rejected"] {
     color: var(--danger);
   }
   .id {
@@ -236,13 +270,54 @@
     color: var(--danger);
     border-color: transparent;
   }
-  .tag[data-outcome="disputed"] {
+  .tag[data-outcome="disputed"],
+  .tag[data-outcome="rejected"] {
     background: var(--danger-subtle);
     color: var(--danger);
     border-color: transparent;
   }
   .gh .tag {
     margin-left: auto;
+  }
+  .gh > .gb,
+  .gh > .cf {
+    margin-left: auto;
+  }
+  .cf {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .cq {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+  .gb {
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg-raised);
+    font-size: var(--text-xs);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .gb:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
+  .gb:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .gb.ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
+  }
+  .gb.primary {
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+    color: var(--on-accent);
   }
   .lk {
     flex: none;

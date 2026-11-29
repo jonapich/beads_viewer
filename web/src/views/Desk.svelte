@@ -8,21 +8,25 @@
   import SkeletonRows from "../components/work/SkeletonRows.svelte";
   import WorkPeek from "../components/work/WorkPeek.svelte";
   import {
+    getApprovalIfChanged,
     getInboxIfChanged,
     getPipelineIfChanged,
     getSignoffIfChanged,
     getSliceMetricsIfChanged,
     postAnswer,
+    postApproval,
+    postApproveAll,
     postSignoff,
     putPriority,
     setCloseCandidate,
   } from "../lib/api/client";
-  import type { InboxResponse, PipelineResponse, SignoffResponse, SliceMetricsResponse } from "../lib/api/types";
+  import type { ApprovalResponse, InboxResponse, PipelineResponse, SignoffResponse, SliceMetricsResponse } from "../lib/api/types";
   import {
     DESK_TABS,
     TAB_LABEL,
     LINGER_MS,
     answerSummary,
+    approvalGroups,
     defaultTab,
     departedIds,
     firstUnhandled,
@@ -41,6 +45,7 @@
     unhandledCount,
     type DeskGroup,
     type DeskTab,
+    type ListTab,
     type Outcome,
     type OutcomeKind,
     type Outcomes,
@@ -59,9 +64,10 @@
   import { toasts } from "../lib/toasts.svelte";
 
   const inbox = new Resource<InboxResponse>("/api/v1/inbox", getInboxIfChanged);
+  const approval = new Resource<ApprovalResponse>("/api/v1/approval", getApprovalIfChanged);
   const signoff = new Resource<SignoffResponse>("/api/v1/signoff", getSignoffIfChanged);
   const metrics = new Resource<SliceMetricsResponse>("/api/v1/slice-metrics", getSliceMetricsIfChanged);
-  const feed = new ViewFeed([inbox, signoff, metrics]);
+  const feed = new ViewFeed([inbox, approval, signoff, metrics]);
   // The pipeline is on its own clock: its ETag moves every minute (staleness depends on the clock),
   // so it is not refetched with every snapshot event, only while its tab shows (see below).
   const pipeline = new Resource<PipelineResponse>("/api/v1/pipeline", getPipelineIfChanged);
@@ -109,6 +115,7 @@
   let saving = $state.raw<ReadonlySet<string>>(new Set());
   let unsaved = $state.raw<ReadonlyMap<string, string>>(new Map());
   let shownInbox = $state.raw<DeskGroup[] | null>(null);
+  let shownApproval = $state.raw<DeskGroup[] | null>(null);
   let shownSignoff = $state.raw<DeskGroup[] | null>(null);
   /** The pending unpin of each lingering row. */
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -130,6 +137,7 @@
     pinned = new Set([...pinned].filter((p) => p !== id));
     // Taken out here, not left to the next reconcile, which would take it for a row that left on its own.
     if (shownInbox) shownInbox = removeRow(shownInbox, id);
+    if (shownApproval) shownApproval = removeRow(shownApproval, id);
     if (shownSignoff) shownSignoff = removeRow(shownSignoff, id);
   }
 
@@ -157,6 +165,18 @@
     });
   });
   $effect(() => {
+    const data = approval.data;
+    const p = pinned;
+    if (!data) return;
+    untrack(() => {
+      const prev = shownApproval ?? [];
+      const incoming = approvalGroups(data);
+      const gone = departedIds(prev, incoming, p);
+      if (gone.length > 0) markElsewhere(gone);
+      shownApproval = reconcile(prev, incoming, gone.length > 0 ? new Set([...p, ...gone]) : p);
+    });
+  });
+  $effect(() => {
     const data = signoff.data;
     const p = pinned;
     if (!data) return;
@@ -179,12 +199,12 @@
   }
 
   const urlTab = $derived(parseTab(route.query.get("tab")));
-  const tab: DeskTab = $derived(urlTab ?? defaultTab(inbox.data?.total ?? null, signoff.data?.total ?? null));
+  const tab: DeskTab = $derived(urlTab ?? defaultTab(inbox.data?.total ?? null, approval.data?.total ?? null, signoff.data?.total ?? null));
   // With no tab in the URL the desk opens on the default and pins it, so answering the last
   // question does not flip the page to another tab under the user.
   $effect(() => {
-    if (route.path === "/desk" && urlTab === null && inbox.data && signoff.data) {
-      untrack(() => setParams({ tab: defaultTab(inbox.data?.total ?? null, signoff.data?.total ?? null) }));
+    if (route.path === "/desk" && urlTab === null && inbox.data && approval.data && signoff.data) {
+      untrack(() => setParams({ tab: defaultTab(inbox.data?.total ?? null, approval.data?.total ?? null, signoff.data?.total ?? null) }));
     }
   });
 
@@ -194,9 +214,9 @@
     setParams({ tab: next, id: null });
   }
 
-  // The list the Inbox and Sign-off tabs show (the other two tabs are tables).
-  const listTab = $derived<"inbox" | "signoff">(tab === "signoff" ? "signoff" : "inbox");
-  const groups = $derived(listTab === "inbox" ? shownInbox : shownSignoff);
+  // The list the Inbox, Approval and Sign-off tabs show (the other two tabs are tables).
+  const listTab = $derived<ListTab>(tab === "signoff" ? "signoff" : tab === "approval" ? "approval" : "inbox");
+  const groups = $derived(listTab === "inbox" ? shownInbox : listTab === "approval" ? shownApproval : shownSignoff);
   const wanted = $derived(route.query.get("id"));
   const sel = $derived(groups ? selectionFor(groups, outcomes, wanted) : { id: null, vanished: false });
   $effect(() => {
@@ -218,7 +238,10 @@
   // Another row: its half-written dispute form is closed (the note is kept in the drafts).
   onIdChange(
     () => sel.id,
-    () => actions.closeDispute(),
+    () => {
+      actions.closeDispute();
+      actions.closeReject();
+    },
   );
 
   const detail = $derived(detailFeed.detail && detailFeed.detail.id === sel.id ? detailFeed.detail : null);
@@ -230,7 +253,7 @@
   const outcome = $derived<Outcome | undefined>(sel.id ? outcomes.get(sel.id) : undefined);
 
   const actions = new IssueActions({
-    client: { postSignoff, postAnswer, putPriority, setCloseCandidate },
+    client: { postSignoff, postAnswer, postApproval, postApproveAll, putPriority, setCloseCandidate },
     toasts,
     writable: () => !readOnly,
     // The lists, the pane and the nav badge all follow the write before it counts as done.
@@ -260,31 +283,69 @@
       kind === "answered"
         ? answerSummary(detail?.decision?.options ?? [], actions.getDraft(optionKey(id)), actions.getDraft(answerKey(id)))
         : "";
-    const markedAt = Date.now();
-    failMessages.delete(id);
-    unsaved = new Map([...unsaved].filter(([k]) => k !== id));
-    pinned = new Set(pinned).add(id);
-    outcomes = new Map(outcomes).set(id, { kind, ...(note ? { note } : {}) });
-    saving = new Set(saving).add(id);
+    const markedAt = markHandled([id], kind, note);
 
     // Advance now, not when the server answers.
     const to = groups ? nextUnhandled(groups, id, outcomes) : null;
     if (to) setParams({ id: to });
     void tick().then(() => pane?.focusHeading());
 
-    void write.then((ok) => {
-      saving = new Set([...saving].filter((s) => s !== id));
-      if (ok) {
-        // Two seconds from the click, but never before the server has confirmed it.
-        schedule(id, markedAt + LINGER_MS - Date.now());
-        return;
-      }
-      const next = new Map(outcomes);
-      next.delete(id);
-      outcomes = next;
-      pinned = new Set([...pinned].filter((p) => p !== id));
-      unsaved = new Map(unsaved).set(id, failMessages.get(id) ?? "The change was not saved.");
+    void write.then((ok) => settle(id, ok, markedAt));
+  }
+
+  /** Marks rows handled and pins them (their write was just sent); returns the click time for settle. */
+  function markHandled(ids: string[], kind: Exclude<OutcomeKind, "elsewhere">, note = ""): number {
+    const nextUnsaved = new Map(unsaved);
+    const nextOutcomes = new Map(outcomes);
+    for (const id of ids) {
       failMessages.delete(id);
+      nextUnsaved.delete(id);
+      nextOutcomes.set(id, { kind, ...(note ? { note } : {}) });
+    }
+    unsaved = nextUnsaved;
+    pinned = new Set([...pinned, ...ids]);
+    outcomes = nextOutcomes;
+    saving = new Set([...saving, ...ids]);
+    return Date.now();
+  }
+
+  /** A write was answered: a confirmed row lingers and leaves; a failed one is reverted and says "Not saved". */
+  function settle(id: string, ok: boolean, markedAt: number): void {
+    saving = new Set([...saving].filter((s) => s !== id));
+    if (ok) {
+      // Two seconds from the click, but never before the server has confirmed it.
+      schedule(id, markedAt + LINGER_MS - Date.now());
+      return;
+    }
+    const next = new Map(outcomes);
+    next.delete(id);
+    outcomes = next;
+    pinned = new Set([...pinned].filter((p) => p !== id));
+    unsaved = new Map(unsaved).set(id, failMessages.get(id) ?? "The change was not saved.");
+    failMessages.delete(id);
+  }
+
+  /**
+   * "Approve all (n)" of one epic was confirmed: every unhandled row of the group is marked Approved and
+   * pinned at once and the one request goes out. When it answers, each row that was approved lingers and
+   * leaves; each one that failed (the body names it, with bd's reason) or all of them, when the request
+   * itself failed, is reverted and says "Not saved".
+   */
+  function onapproveall(ids: string[]): void {
+    const todo = ids.filter((id) => !outcomes.has(id));
+    if (todo.length === 0) return;
+    const write = actions.approveAll(todo);
+    // IssueActions marks the ids busy before its first await: not busy means nothing was sent (read-only).
+    if (!todo.some((id) => actions.isBusy(id))) return;
+    const markedAt = markHandled(todo, "approved");
+    if (sel.id && todo.includes(sel.id)) {
+      const to = groups ? nextUnhandled(groups, sel.id, outcomes) : null;
+      if (to) setParams({ id: to });
+      void tick().then(() => pane?.focusHeading());
+    }
+    void write.then((resp) => {
+      const approved = new Set(resp?.approved ?? []);
+      for (const id of todo) settle(id, approved.has(id), markedAt);
     });
   }
   /** The next row not handled yet (Skip, and "Next item" on a row that left the list). */
@@ -292,33 +353,39 @@
     if (!groups) return;
     const to = sel.id ? nextUnhandled(groups, sel.id, outcomes) : firstUnhandled(groups, outcomes);
     if (to) setParams({ id: to });
-    else toasts.push("warning", listTab === "inbox" ? "Nothing else awaits you." : "No other sign-off is pending.");
+    else toasts.push("warning", listTab === "inbox" ? "Nothing else awaits you." : listTab === "approval" ? "No other bead awaits approval." : "No other sign-off is pending.");
   }
 
   // ---- what the header says
   const inboxLeft = $derived(shownInbox ? unhandledCount(shownInbox, outcomes) : (feed.meta?.counts.awaiting ?? 0));
+  const approvalLeft = $derived(shownApproval ? unhandledCount(shownApproval, outcomes) : (feed.meta?.counts.approval_pending ?? 0));
   const signoffLeft = $derived(shownSignoff ? unhandledCount(shownSignoff, outcomes) : (feed.meta?.counts.signoff_pending ?? 0));
   const readyLeft = $derived(shownInbox ? readyCount(flatRows(shownInbox), outcomes) : 0);
   const parts = $derived(
     summaryParts({
       inbox: inboxLeft,
+      approval: approvalLeft,
       ready: readyLeft,
       signoff: signoffLeft,
       pipeline: pipeline.data ? { total: pipeline.data.total, stale: pipeline.data.stale } : null,
     }),
   );
   const tabCount = (t: DeskTab): number | null =>
-    t === "inbox" ? inboxLeft : t === "signoff" ? signoffLeft : t === "pipeline" ? (pipeline.data?.total ?? null) : null;
+    t === "inbox" ? inboxLeft : t === "approval" ? approvalLeft : t === "signoff" ? signoffLeft : t === "pipeline" ? (pipeline.data?.total ?? null) : null;
 
   const rows = $derived(groups ? flatRows(groups) : []);
   const allHandled = $derived(rows.length > 0 && rows.every((r) => outcomes.has(r.id)));
-  const listError = $derived(listTab === "inbox" ? inbox.error : signoff.error);
-  const other = $derived<"inbox" | "signoff">(listTab === "inbox" ? "signoff" : "inbox");
-  const otherLeft = $derived(other === "inbox" ? inboxLeft : signoffLeft);
+  const listError = $derived(listTab === "inbox" ? inbox.error : listTab === "approval" ? approval.error : signoff.error);
+  // The empty state links to another list tab that has something to do, the Inbox first.
+  const leftOf = (t: ListTab): number => (t === "inbox" ? inboxLeft : t === "approval" ? approvalLeft : signoffLeft);
+  const other = $derived<ListTab | null>((["inbox", "approval", "signoff"] as const).find((t) => t !== listTab && leftOf(t) > 0) ?? null);
+  const otherLabel = (t: ListTab, n: number): string =>
+    t === "inbox" ? (n === 1 ? "question" : "questions") : t === "approval" ? (n === 1 ? "bead awaits approval" : "beads await approval") : n === 1 ? "sign-off pending" : "sign-offs pending";
 
   // Relative ages are computed once per data refresh, not per render.
   const now = $derived.by(() => {
     void inbox.data;
+    void approval.data;
     void signoff.data;
     void pipeline.data;
     return Date.now();
@@ -414,12 +481,16 @@
         {#if listTab === "inbox"}
           <h3>Nothing awaits you</h3>
           <p>No open bead carries needs-decision or needs-design.</p>
+        {:else if listTab === "approval"}
+          <h3>Nothing awaits approval</h3>
+          <p>No open bead carries needs-approval.</p>
         {:else}
           <h3>No sign-offs pending</h3>
           <p>No closed bead is waiting for your sign-off.</p>
         {/if}
-        {#if otherLeft > 0}
-          <p><button type="button" class="plink" onclick={() => selectTab(other)}>{otherLeft} {other === "inbox" ? (otherLeft === 1 ? "question" : "questions") : otherLeft === 1 ? "sign-off pending" : "sign-offs pending"} →</button></p>
+        {#if other}
+          {@const n = leftOf(other)}
+          <p><button type="button" class="plink" onclick={() => selectTab(other)}>{n} {otherLabel(other, n)} →</button></p>
         {/if}
       </div>
     {:else}
@@ -428,7 +499,7 @@
       {/if}
       <div class="body">
         <div class="card" data-desk-list>
-          <DeskList tab={listTab} {groups} selectedId={sel.id} {outcomes} {saving} failed={unsaved} {now} onselect={select} />
+          <DeskList tab={listTab} {groups} selectedId={sel.id} {outcomes} {saving} failed={unsaved} {now} readOnly={!writes} onselect={select} {onapproveall} />
         </div>
         <div class="card" data-desk-pane>
           {#if sel.id}

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
-import type { WriteResponse } from "../api/types";
-import { answerKey, IssueActions, noteKey, optionKey, type ActionsEnv, type WriteClient } from "./actions.svelte";
+import type { ApprovalBulkResponse, WriteResponse } from "../api/types";
+import { answerKey, IssueActions, noteKey, optionKey, rejectKey, type ActionsEnv, type WriteClient } from "./actions.svelte";
 
 const resp = (over: Partial<WriteResponse> = {}): WriteResponse => ({ id: "x-1", generation: 2, data_hash: "h", ...over });
 
@@ -10,6 +10,8 @@ function setup(over: { writable?: boolean; client?: Partial<WriteClient>; refres
   const client: WriteClient = {
     postSignoff: vi.fn(async (id, req) => (log.push(`signoff ${id} ${JSON.stringify(req)}`), resp())),
     postAnswer: vi.fn(async (id, req) => (log.push(`answer ${id} ${JSON.stringify(req)}`), resp())),
+    postApproval: vi.fn(async (id, req) => (log.push(`approval ${id} ${JSON.stringify(req)}`), resp())),
+    postApproveAll: vi.fn(async (ids) => (log.push(`approve-all ${ids.join(",")}`), { approved: [...ids], failed: [], generation: 2, data_hash: "h" })),
     putPriority: vi.fn(async (id, p) => (log.push(`priority ${id} ${p}`), resp())),
     setCloseCandidate: vi.fn(async (id, on) => (log.push(`candidate ${id} ${on}`), resp())),
     ...over.client,
@@ -68,11 +70,14 @@ describe("IssueActions", () => {
       actions.setPriority("x-1", 1),
       actions.setCloseCandidate("x-1", true),
       actions.approve("x-1"),
+      actions.approveBead("x-1"),
+      actions.rejectBead("x-1", "no"),
       actions.dispute("x-1", "note"),
       actions.answer("x-1", { text: "t" }),
     ]) {
       await expect(r).resolves.toBe(false);
     }
+    await expect(actions.approveAll(["x-1", "x-2"])).resolves.toBeNull();
     expect(Object.values(client).every((f) => (f as ReturnType<typeof vi.fn>).mock.calls.length === 0)).toBe(true);
     expect(toasts).toEqual([]);
   });
@@ -184,6 +189,112 @@ describe("IssueActions", () => {
     actions.setDraft(answerKey("a"), "2");
     actions.setDraft(noteKey("b"), "3");
     expect([noteKey("a"), answerKey("a"), noteKey("b"), noteKey("c")].map((k) => actions.getDraft(k))).toEqual(["1", "2", "3", ""]);
+  });
+});
+
+describe("IssueActions approval", () => {
+  it("approves a bead with approve:true and no sign-off call", async () => {
+    const { actions, client, toasts, log } = setup();
+    await expect(actions.approveBead("x-1")).resolves.toBe(true);
+    expect(client.postApproval).toHaveBeenCalledWith("x-1", { approve: true });
+    expect(client.postSignoff).not.toHaveBeenCalled();
+    expect(toasts).toEqual([["success", "Approved x-1"]]);
+    expect(log).toContain("refresh");
+  });
+
+  it("rejects with a trimmed reason, and drops the draft and the open form", async () => {
+    const { actions, client, toasts } = setup();
+    actions.openReject("x-1");
+    actions.setDraft(rejectKey("x-1"), "  not now  ");
+    await expect(actions.rejectBead("x-1", "  not now  ")).resolves.toBe(true);
+    expect(client.postApproval).toHaveBeenCalledWith("x-1", { approve: false, note: "not now" });
+    expect(toasts).toEqual([["success", "Rejected and closed x-1"]]);
+    expect(actions.getDraft(rejectKey("x-1"))).toBe("");
+    expect(actions.rejectOpen).toBeNull();
+  });
+
+  it("allows an empty reason and sends no note", async () => {
+    const { actions, client } = setup();
+    await expect(actions.rejectBead("x-1", "  \n")).resolves.toBe(true);
+    expect(client.postApproval).toHaveBeenCalledWith("x-1", { approve: false });
+  });
+
+  it("keeps the reason draft and the form when the rejection fails", async () => {
+    const { actions, toasts } = setup({ client: { postApproval: vi.fn(async () => Promise.reject(new ApiError(502, "tracker_failed", "bd exploded"))) } });
+    actions.openReject("x-1");
+    actions.setDraft(rejectKey("x-1"), "no");
+    await expect(actions.rejectBead("x-1", "no")).resolves.toBe(false);
+    expect(toasts).toEqual([["danger", "bd exploded"]]);
+    expect(actions.getDraft(rejectKey("x-1"))).toBe("no");
+    expect(actions.rejectOpen).toBe("x-1");
+    expect(actions.isBusy("x-1")).toBe(false);
+  });
+
+  it("closing the reject form keeps the draft, and the draft is apart from the dispute note", () => {
+    const { actions } = setup();
+    actions.openReject("x-1");
+    actions.setDraft(rejectKey("x-1"), "half");
+    actions.closeReject();
+    expect(actions.rejectOpen).toBeNull();
+    expect(actions.getDraft(rejectKey("x-1"))).toBe("half");
+    expect(actions.getDraft(noteKey("x-1"))).toBe("");
+  });
+
+  it("approves many with one request, marks them busy meanwhile, and toasts the count", async () => {
+    let release: (r: ApprovalBulkResponse) => void = () => {};
+    const { actions, client, toasts } = setup({ client: { postApproveAll: vi.fn(() => new Promise<ApprovalBulkResponse>((r) => (release = r))) } });
+    const done = actions.approveAll(["a", "b", "c"]);
+    expect(["a", "b", "c"].every((id) => actions.isBusy(id))).toBe(true);
+    release({ approved: ["a", "b", "c"], failed: [], generation: 2, data_hash: "h" });
+    await expect(done).resolves.toMatchObject({ approved: ["a", "b", "c"] });
+    expect(client.postApproveAll).toHaveBeenCalledTimes(1);
+    expect(toasts).toEqual([["success", "Approved 3 beads"]]);
+    expect(["a", "b", "c"].some((id) => actions.isBusy(id))).toBe(false);
+  });
+
+  it("reports per-id failures through onFailed and keeps the approved ones", async () => {
+    const failed: Array<[string, string]> = [];
+    const s = setup({
+      client: { postApproveAll: vi.fn(async () => ({ approved: ["a"], failed: [{ id: "b", message: "bd: b is locked" }], generation: 2, data_hash: "h" })) },
+    });
+    const actions = new IssueActions({
+      client: s.client,
+      toasts: { push: (kind, text) => s.toasts.push([kind, text]) },
+      writable: () => true,
+      refresh: async () => {},
+      sticky: () => {},
+      onFailed: (id, message) => failed.push([id, message]),
+    });
+    const resp = await actions.approveAll(["a", "b"]);
+    expect(resp?.approved).toEqual(["a"]);
+    expect(failed).toEqual([["b", "bd: b is locked"]]);
+    expect(s.toasts).toEqual([
+      ["success", "Approved a"],
+      ["danger", "1 of 2 not approved"],
+    ]);
+  });
+
+  it("fails every id when the request itself fails", async () => {
+    const failed: string[] = [];
+    const s = setup({ client: { postApproveAll: vi.fn(async () => Promise.reject(new ApiError(0, "network", "offline"))) } });
+    const actions = new IssueActions({
+      client: s.client,
+      toasts: { push: (kind, text) => s.toasts.push([kind, text]) },
+      writable: () => true,
+      refresh: async () => {},
+      sticky: () => {},
+      onFailed: (id) => failed.push(id),
+    });
+    await expect(actions.approveAll(["a", "b"])).resolves.toBeNull();
+    expect(failed).toEqual(["a", "b"]);
+    expect(s.toasts).toEqual([["danger", "offline"]]);
+    expect(actions.isBusy("a")).toBe(false);
+  });
+
+  it("sends nothing for an empty list", async () => {
+    const { actions, client } = setup();
+    await expect(actions.approveAll([])).resolves.toBeNull();
+    expect(client.postApproveAll).not.toHaveBeenCalled();
   });
 });
 

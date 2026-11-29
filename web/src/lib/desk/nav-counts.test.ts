@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appCaps, navCounts, refreshNavCounts, startNavCounts } from "./nav-counts.svelte";
 import { session } from "../session.svelte";
 
-const meta = (awaiting: number, signoff: number) =>
-  new Response(JSON.stringify({ counts: { open: 1, ready: 1, blocked: 0, closed: 0, awaiting, signoff_pending: signoff } }), {
-    headers: { "Content-Type": "application/json", ETag: `"m-${awaiting}-${signoff}"` },
+const meta = (awaiting: number, signoff: number, approval = 0) =>
+  new Response(JSON.stringify({ counts: { open: 1, ready: 1, blocked: 0, closed: 0, awaiting, approval_pending: approval, signoff_pending: signoff } }), {
+    headers: { "Content-Type": "application/json", ETag: `"m-${awaiting}-${signoff}-${approval}"` },
   });
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -13,6 +13,7 @@ let stop: () => void = () => {};
 beforeEach(() => {
   session.status = "unknown";
   navCounts.awaiting = 0;
+  navCounts.approval_pending = 0;
   navCounts.signoff_pending = 0;
   navCounts.loaded = false;
   fetchMock = vi.fn();
@@ -33,6 +34,13 @@ describe("nav counts", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/meta");
   });
 
+  it("reads approval_pending from /meta", async () => {
+    fetchMock.mockResolvedValue(meta(1, 2, 5));
+    stop = startNavCounts();
+    await refreshNavCounts();
+    expect(navCounts).toMatchObject({ awaiting: 1, approval_pending: 5, signoff_pending: 2, loaded: true });
+  });
+
   it("refresh refetches with the last etag and picks up a change", async () => {
     fetchMock.mockResolvedValueOnce(meta(3, 2));
     stop = startNavCounts();
@@ -41,7 +49,7 @@ describe("nav counts", () => {
     await refreshNavCounts();
     expect(navCounts.awaiting).toBe(2);
     const last = fetchMock.mock.calls.at(-1) as [string, RequestInit];
-    expect((last[1].headers as Record<string, string>)["If-None-Match"]).toBe('"m-3-2"');
+    expect((last[1].headers as Record<string, string>)["If-None-Match"]).toBe('"m-3-2-0"');
   });
 
   it("keeps the counts on a 304", async () => {
@@ -59,7 +67,7 @@ describe("nav counts", () => {
     );
     stop = startNavCounts();
     await refreshNavCounts();
-    expect(navCounts).toMatchObject({ awaiting: 0, signoff_pending: 0, loaded: true });
+    expect(navCounts).toMatchObject({ awaiting: 0, approval_pending: 0, signoff_pending: 0, loaded: true });
   });
 
   it("refresh resolves at once when it was never started or has been stopped", async () => {

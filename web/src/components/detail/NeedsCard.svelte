@@ -3,7 +3,7 @@
 
   interface Props {
     /** The accent of the left border (and the bell). */
-    tone: "warning" | "accent" | "success" | "danger";
+    tone: "warning" | "accent" | "success" | "danger" | "pinned";
     /** Accessible name of the card. */
     label: string;
     /** The one-line note that replaces a card once its action is done: tighter, header only. */
@@ -45,6 +45,9 @@
   }
   .needs[data-tone="accent"] {
     --tone: var(--accent);
+  }
+  .needs[data-tone="pinned"] {
+    --tone: var(--status-pinned);
   }
   .needs[data-tone="success"] {
     --tone: var(--success);

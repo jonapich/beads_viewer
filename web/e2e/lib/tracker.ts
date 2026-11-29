@@ -40,6 +40,20 @@ export interface Manifest {
   sliced: string;
   /** "Captured target": closed sign-off whose description, captures and where-to-see name files under .beads/captures/e2e/ (the files exist in the writable tracker only). */
   captured: string;
+  /**
+   * The approval gate (beads-c3r.4): beads created while approval.required was on, so they are pending
+   * the user's approval. apEpic is an ordinary epic (created before the toggle), apA and apB its pending
+   * children (the approve-all target), apOne and apReject pending beads with no epic (the approve and
+   * reject targets), apEpic2 with apC and apD another epic for the approve-all failure mock (never written).
+   */
+  apEpic: string;
+  apA: string;
+  apB: string;
+  apOne: string;
+  apReject: string;
+  apEpic2: string;
+  apC: string;
+  apD: string;
 }
 
 export const TITLES: Record<keyof Manifest, string> = {
@@ -61,6 +75,14 @@ export const TITLES: Record<keyof Manifest, string> = {
   claimed: "Claimed target",
   sliced: "Sliced target",
   captured: "Captured target",
+  apEpic: "Approval epic",
+  apA: "Approval child A",
+  apB: "Approval child B",
+  apOne: "Approval target",
+  apReject: "Approval reject target",
+  apEpic2: "Approval epic two",
+  apC: "Approval child C",
+  apD: "Approval child D",
 };
 
 /** A 10x10 PNG: small, but a real image the browser decodes (naturalWidth 10). */
@@ -175,6 +197,19 @@ const DESK_DESIGN_DESCRIPTION = [
   "B: Detailed",
 ].join("\n");
 
+/** Longer than the pane's old six-line clamp: the Approval tab shows it in full. */
+const AP_DESCRIPTION = [
+  "Add a saved-cards screen to the account page.",
+  "",
+  "Scope:",
+  "- list the saved cards",
+  "- remove a card",
+  "- set a default card",
+  "- show the expiry date",
+  "",
+  "Out of scope: adding a card (that is the payment form).",
+].join("\n");
+
 const SLICE_METADATA = JSON.stringify({
   slice_outcome: "committed",
   review_rounds: 1,
@@ -239,8 +274,48 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   bd(bdExe, dir, "update", claimed, "--claim", "--stage", "code");
   bd(bdExe, dir, "close", oldtask, "--reason", "Done.");
 
+  // The approval gate (P4, so the Issues list, which sorts by priority, keeps these below the beads above): the epics first (while the toggle is off, so they are plain epics), then the beads
+  // that start pending because approval.required is on. Turned off again so no other bead is stamped.
+  const apEpic = create(TITLES.apEpic, "--type", "epic", "--priority", "4");
+  const apEpic2 = create(TITLES.apEpic2, "--type", "epic", "--priority", "4");
+  bd(bdExe, dir, "config", "set", "approval.required", "true");
+  const apA = create(TITLES.apA, "--type", "task", "--priority", "1", "--parent", apEpic, "--description", "First half of the approval epic.");
+  const apB = create(TITLES.apB, "--type", "bug", "--priority", "2", "--parent", apEpic);
+  const apOne = create(TITLES.apOne, "--type", "feature", "--priority", "4", "--description", AP_DESCRIPTION);
+  const apReject = create(TITLES.apReject, "--type", "task", "--priority", "4");
+  const apC = create(TITLES.apC, "--type", "task", "--parent", apEpic2);
+  const apD = create(TITLES.apD, "--type", "task", "--parent", apEpic2);
+  bd(bdExe, dir, "config", "set", "approval.required", "false");
+
   exportJsonl(bdExe, dir);
-  return { epic, cart, payform, summary, bug, oldtask, signoff, decision, edit, conflict, live, deskA, deskB, deskDesign, deskSignoff, claimed, sliced, captured };
+  return {
+    epic,
+    cart,
+    payform,
+    summary,
+    bug,
+    oldtask,
+    signoff,
+    decision,
+    edit,
+    conflict,
+    live,
+    deskA,
+    deskB,
+    deskDesign,
+    deskSignoff,
+    claimed,
+    sliced,
+    captured,
+    apEpic,
+    apA,
+    apB,
+    apOne,
+    apReject,
+    apEpic2,
+    apC,
+    apD,
+  };
 }
 
 /**

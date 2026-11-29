@@ -2,6 +2,7 @@
 // list keeps handled rows in place across a reload, and where the selection moves after a
 // write. Everything the view decides from the API data lives here so it is unit-tested.
 import type {
+  ApprovalResponse,
   DecisionOption,
   InboxResponse,
   Link,
@@ -12,15 +13,18 @@ import type {
   SliceMetrics,
 } from "../api/types";
 
-/** The desk's tabs, in order: the two you act on, then the two you only look at. */
-export const DESK_TABS = ["inbox", "signoff", "pipeline", "metrics"] as const;
+/** The desk's tabs, in order: the three you act on, then the two you only look at. */
+export const DESK_TABS = ["inbox", "approval", "signoff", "pipeline", "metrics"] as const;
 export type DeskTab = (typeof DESK_TABS)[number];
 
-export const TAB_LABEL: Record<DeskTab, string> = { inbox: "Inbox", signoff: "Sign-off", pipeline: "Pipeline", metrics: "Metrics" };
+export const TAB_LABEL: Record<DeskTab, string> = { inbox: "Inbox", approval: "Approval", signoff: "Sign-off", pipeline: "Pipeline", metrics: "Metrics" };
 
 /** The tabs that list rows to act on (a selection, a pane); the others are read-only tables. */
-export function isListTab(tab: DeskTab): tab is "inbox" | "signoff" {
-  return tab === "inbox" || tab === "signoff";
+/** The tabs that list rows to act on, which share one list and pane. */
+export type ListTab = "inbox" | "approval" | "signoff";
+
+export function isListTab(tab: DeskTab): tab is ListTab {
+  return tab === "inbox" || tab === "approval" || tab === "signoff";
 }
 
 /** The tab named by ?tab=, or null when it is absent or unknown. */
@@ -30,15 +34,18 @@ export function parseTab(raw: string | null | undefined): DeskTab | null {
 
 /**
  * The tab the desk opens on when the URL names none: the inbox, because an unanswered question
- * blocks an agent while a sign-off sits on a bead that is already closed; the sign-offs when the
- * inbox is empty and some are pending. A total that has not loaded yet (null) counts as unknown,
- * and the inbox stands in.
+ * blocks an agent; else the approvals, which hold an agent back too; else the sign-offs, which sit
+ * on a bead that is already closed; else the inbox. A total that has not loaded yet (null) counts
+ * as unknown, and the inbox stands in.
  */
-export function defaultTab(inbox: number | null, signoff: number | null): DeskTab {
-  return inbox === 0 && (signoff ?? 0) > 0 ? "signoff" : "inbox";
+export function defaultTab(inbox: number | null, approval: number | null, signoff: number | null): DeskTab {
+  if (inbox !== 0) return "inbox";
+  if ((approval ?? 0) > 0) return "approval";
+  if ((signoff ?? 0) > 0) return "signoff";
+  return "inbox";
 }
 
-export type RowKind = "decision" | "design" | "signoff";
+export type RowKind = "decision" | "design" | "approval" | "signoff";
 
 /** One row of a desk list, from an inbox item or a pending sign-off. */
 export interface DeskRow {
@@ -52,8 +59,12 @@ export interface DeskRow {
   waitingOn?: string;
   /** Links on the bead (inbox rows). */
   links: number;
-  /** When it was last updated (inbox) or closed (sign-off); an RFC 3339 instant. */
+  /** When it was last updated (inbox), created (approval) or closed (sign-off); an RFC 3339 instant. */
   at?: string;
+  /** Approval rows: the issue type (task, bug, ...). */
+  issueType?: string;
+  /** Approval rows: who created the bead. */
+  createdBy?: string;
   /** A sign-off row whose bead carries no `bd-kind: signoff` comment. */
   noNote: boolean;
 }
@@ -101,11 +112,30 @@ export function signoffGroups(resp: SignoffResponse): DeskGroup[] {
   }));
 }
 
+export function approvalGroups(resp: ApprovalResponse): DeskGroup[] {
+  return resp.groups.map((g) => ({
+    epic: g.epic,
+    ...(g.epic_title ? { title: g.epic_title } : {}),
+    rows: g.items.map((it) => ({
+      id: it.id,
+      title: it.title,
+      kind: "approval" as const,
+      priority: it.priority,
+      ready: false,
+      links: it.links?.length ?? 0,
+      at: it.created_at,
+      issueType: it.issue_type,
+      ...(it.created_by ? { createdBy: it.created_by } : {}),
+      noNote: false,
+    })),
+  }));
+}
+
 /** How long a handled row stays in the list, muted, before it leaves (whoever handled it). */
 export const LINGER_MS = 2000;
 
 /** What happened to a row this visit: the user did it here, or it left the list without a write from this desk. */
-export type OutcomeKind = "answered" | "approved" | "disputed" | "elsewhere";
+export type OutcomeKind = "answered" | "approved" | "disputed" | "rejected" | "elsewhere";
 export interface Outcome {
   kind: OutcomeKind;
   /** For an answer: what was posted, as "(b) keep the cart". */
@@ -117,6 +147,7 @@ export const OUTCOME_LABEL: Record<OutcomeKind, string> = {
   answered: "Answered",
   approved: "Approved",
   disputed: "Disputed",
+  rejected: "Rejected",
   elsewhere: "Handled elsewhere",
 };
 
@@ -181,6 +212,7 @@ export function departedIds(prev: readonly DeskGroup[], incoming: readonly DeskG
 export function removeRow(groups: readonly DeskGroup[], id: string): DeskGroup[] {
   return groups.map((g) => ({ ...g, rows: g.rows.filter((r) => r.id !== id) })).filter((g) => g.rows.length > 0);
 }
+
 /** Rows the user has not handled this visit. */
 export function unhandledCount(groups: readonly DeskGroup[], outcomes: Outcomes): number {
   return flatRows(groups).filter((r) => !outcomes.has(r.id)).length;
@@ -263,12 +295,15 @@ export interface SummaryPart {
 export function summaryParts(c: {
   inbox: number;
   ready: number;
+  approval: number;
   signoff: number;
   /** The claimed work, once the pipeline has loaded. */
   pipeline?: { total: number; stale: number } | null;
 }): SummaryPart[] {
   const parts: SummaryPart[] = [];
   parts.push({ n: c.inbox, text: c.inbox === 1 ? "question awaits you" : "questions await you", tab: "inbox" });
+  // Only when something waits: most trackers never turn the approval gate on.
+  if (c.approval > 0) parts.push({ n: c.approval, text: c.approval === 1 ? "bead awaits approval" : "beads await approval", tab: "approval" });
   if (c.ready > 0) parts.push({ n: c.ready, text: "ready to judge", tab: "inbox" });
   parts.push({ n: c.signoff, text: c.signoff === 1 ? "sign-off pending" : "sign-offs pending", tab: "signoff" });
   if (c.pipeline) {
@@ -277,16 +312,20 @@ export function summaryParts(c: {
   return parts;
 }
 
-/** What the nav badge counts: questions plus sign-offs, 0 until /meta has arrived. */
-export function badgeCount(c: Pick<MetaCounts, "awaiting" | "signoff_pending"> | null | undefined): number {
-  return (c?.awaiting ?? 0) + (c?.signoff_pending ?? 0);
+/** The counts the nav badge adds up. */
+type BadgeCounts = Pick<MetaCounts, "awaiting" | "approval_pending" | "signoff_pending">;
+
+/** What the nav badge counts: questions, approvals and sign-offs, 0 until /meta has arrived. */
+export function badgeCount(c: BadgeCounts | null | undefined): number {
+  return (c?.awaiting ?? 0) + (c?.approval_pending ?? 0) + (c?.signoff_pending ?? 0);
 }
 
-/** The badge's tooltip: "3 questions · 2 sign-offs". */
-export function badgeTitle(c: Pick<MetaCounts, "awaiting" | "signoff_pending"> | null | undefined): string {
+/** The badge's tooltip: "3 questions · 1 approval · 2 sign-offs". */
+export function badgeTitle(c: BadgeCounts | null | undefined): string {
   const q = c?.awaiting ?? 0;
+  const a = c?.approval_pending ?? 0;
   const s = c?.signoff_pending ?? 0;
-  return `${q} ${q === 1 ? "question" : "questions"} · ${s} ${s === 1 ? "sign-off" : "sign-offs"}`;
+  return `${q} ${q === 1 ? "question" : "questions"} · ${a} ${a === 1 ? "approval" : "approvals"} · ${s} ${s === 1 ? "sign-off" : "sign-offs"}`;
 }
 
 // ---- Pipeline

@@ -6,6 +6,7 @@
   import { awaitsSignoff, canAnswer } from "../../lib/issues/model";
   import CopyId from "../CopyId.svelte";
   import IdLink from "../IdLink.svelte";
+  import ApprovalCard from "../detail/ApprovalCard.svelte";
   import CommentItem from "../detail/CommentItem.svelte";
   import DecisionCard from "../detail/DecisionCard.svelte";
   import InlineText from "../detail/InlineText.svelte";
@@ -37,8 +38,8 @@
     notSaved: string | null;
     now: number;
     /** A card write started: the view moves the selection on once it landed. */
-    onwrite: (write: Promise<boolean>, kind: "answered" | "approved" | "disputed") => void;
-    /** Select the next row not handled yet (also the sign-off Skip). */
+    onwrite: (write: Promise<boolean>, kind: "answered" | "approved" | "disputed" | "rejected") => void;
+    /** Select the next row not handled yet (also the Skip of the Approval and Sign-off tabs). */
     onnext: () => void;
     onretry: () => void;
   }
@@ -46,11 +47,14 @@
   let { tab, id, detail, failed, vanished, actions, readOnly, rowKind, outcome, saving, notSaved, now, onwrite, onnext, onretry }: Props = $props();
 
   const target = $derived(detail ? actionTarget(detail) : null);
-  const card = $derived.by((): "decision" | "signoff" | null => {
+  const card = $derived.by((): "decision" | "approval" | "signoff" | null => {
     if (!detail || !target || outcome) return null;
     if (tab === "inbox") return canAnswer(target) && detail.decision ? "decision" : null;
+    if (tab === "approval") return target.status !== "closed" && detail.approval?.state === "pending" ? "approval" : null;
     return awaitsSignoff(target) && detail.signoff ? "signoff" : null;
   });
+  /** What the tab's beads wait for, for "<id> no longer <awaits ...>". */
+  const awaits = $derived(tab === "inbox" ? "awaits you" : tab === "approval" ? "awaits approval" : "awaits sign-off");
   // The bead has left the list's state without the user's write here: answered or signed off elsewhere.
   const gone = $derived(vanished || outcome?.kind === "elsewhere" || (detail !== null && !outcome && card === null));
   const judge = $derived(detail ? judgeLink(detail.links) : undefined);
@@ -58,7 +62,13 @@
     !!detail?.decision && detail.decision.label === "needs-design" && !detail.decision.ready_to_judge,
   );
   const kindLabel = $derived(
-    tab === "signoff" ? "Sign-off" : (rowKind ?? (detail?.labels.includes("needs-decision") ? "decision" : "design")) === "decision" ? "Decision" : "Design",
+    tab === "signoff"
+      ? "Sign-off"
+      : tab === "approval"
+        ? "Approval"
+        : (rowKind ?? (detail?.labels.includes("needs-decision") ? "decision" : "design")) === "decision"
+          ? "Decision"
+          : "Design",
   );
 
   let descOpen = $state<Record<string, boolean>>({});
@@ -77,7 +87,7 @@
   {#if vanished}
     <div class="msg">
       <h2 tabindex="-1" bind:this={heading}>{id}</h2>
-      <p>{id} no longer {tab === "inbox" ? "awaits you" : "awaits sign-off"} (it was handled elsewhere).</p>
+      <p>{id} no longer {awaits} (it was handled elsewhere).</p>
       <button type="button" class="btn" onclick={onnext}>Next item</button>
     </div>
   {:else if failed && !detail}
@@ -90,11 +100,11 @@
     <div class="sk"><SkeletonRows n={5} label="Loading {id}…" /></div>
   {:else}
     <div class="head">
-      <span class="kt" data-kind={tab === "signoff" ? "signoff" : kindLabel.toLowerCase()}>{kindLabel}</span>
+      <span class="kt" data-kind={tab === "signoff" || tab === "approval" ? tab : kindLabel.toLowerCase()}>{kindLabel}</span>
       <IdLink id={detail.id} />
       <CopyId id={detail.id} />
       <span class="sp"></span>
-      {#if tab === "signoff" && !outcome}
+      {#if (tab === "signoff" || tab === "approval") && !outcome}
         <button type="button" class="btn ghost" onclick={onnext}>Skip</button>
       {/if}
     </div>
@@ -111,7 +121,7 @@
 
     {#if gone}
       <div class="gone">
-        <p>{detail.id} no longer {tab === "inbox" ? "awaits you" : "awaits sign-off"} (it was handled elsewhere).</p>
+        <p>{detail.id} no longer {awaits} (it was handled elsewhere).</p>
         <button type="button" class="btn" onclick={onnext}>Next item</button>
       </div>
     {/if}
@@ -131,6 +141,14 @@
         id={detail.id}
         issueTitle={detail.title}
         decision={detail.decision}
+        {actions}
+        busy={actions.isBusy(detail.id)}
+        {readOnly}
+        onwrite={(write, kind) => onwrite(write, kind)}
+      />
+    {:else if card === "approval"}
+      <ApprovalCard
+        id={detail.id}
         {actions}
         busy={actions.isBusy(detail.id)}
         {readOnly}
@@ -160,7 +178,7 @@
     {/if}
 
     {#if detail.description.trim()}
-      {@const long = isLongText(detail.description)}
+      {@const long = tab !== "approval" && isLongText(detail.description)}
       <section class="sec">
         <h3>Description</h3>
         <div class="desc" class:clamp={long && !descOpen[detail.id]}><Markdown src={detail.description} /></div>
@@ -218,6 +236,10 @@
   .kt[data-kind="design"] {
     background: color-mix(in srgb, var(--status-review) 14%, transparent);
     color: var(--status-review);
+  }
+  .kt[data-kind="approval"] {
+    background: color-mix(in srgb, var(--status-pinned) 14%, transparent);
+    color: var(--status-pinned);
   }
   .kt[data-kind="signoff"] {
     background: var(--warning-subtle);

@@ -37,6 +37,8 @@ export interface MetaCounts {
   awaiting: number;
   /** Closed beads pending sign-off: GET /api/v1/signoff total. Drives the nav badge. */
   signoff_pending: number;
+  /** Open beads waiting for the user's approval (needs-approval): GET /api/v1/approval total. Drives the nav badge. */
+  approval_pending: number;
 }
 
 /** What the server can do (pkg/api/dto.go MetaCaps). */
@@ -283,6 +285,43 @@ export interface SignoffGroup {
 export interface SignoffResponse {
   total: number;
   groups: SignoffGroup[];
+}
+
+/** One open bead waiting for the user to approve it (pkg/agentdesk ApprovalItem). */
+export interface ApprovalItem {
+  id: string;
+  title: string;
+  epic?: string;
+  issue_type: string;
+  priority: number;
+  /** An RFC 3339 instant. */
+  created_at: string;
+  created_by?: string;
+  /** "pending" | "approved" | "rejected" */
+  state: string;
+  links?: Link[];
+}
+
+export interface ApprovalGroup {
+  /** Epic id; "" for beads with no epic. */
+  epic: string;
+  epic_title?: string;
+  items: ApprovalItem[];
+}
+
+/** GET /api/v1/approval: open beads pending approval, grouped by epic. */
+export interface ApprovalResponse {
+  total: number;
+  groups: ApprovalGroup[];
+}
+
+/** The approval state of one bead (pkg/agentdesk ApprovalRecord); IssueDetail.approval. */
+export interface ApprovalRecord {
+  /** "pending" | "approved" | "rejected" */
+  state: string;
+  at?: string;
+  by?: string;
+  note?: string;
 }
 
 /** One open bead awaiting the user (pkg/agentdesk InboxItem). */
@@ -551,6 +590,8 @@ export interface IssueDetail {
 
   /** Present when the issue is in the sign-off flow, in any state. */
   signoff?: SignoffItem;
+  /** Present when the issue is in the approval flow, in any state. */
+  approval?: ApprovalRecord;
   decision?: DecisionInfo;
   links: Link[];
   /** Oldest first, as bd lists them. */
@@ -825,6 +866,34 @@ export interface SignoffRequest {
   approve: boolean;
   /** Required for a dispute (what is wrong or missing); not allowed on an approve. At most 10000 bytes. */
   note?: string;
+}
+
+/** Body of POST /api/v1/issues/{id}/approval (pkg/api/dto.go ApprovalRequest). */
+export interface ApprovalRequest {
+  /** Required: true approves, false rejects and closes the bead. */
+  approve: boolean;
+  /** Optional. With a rejection it is the reason (the close reason); with an approval a remark. At most 10000 bytes. */
+  note?: string;
+}
+
+/** Body of POST /api/v1/approval/approve (pkg/api/dto.go ApproveAllRequest): one to 100 ids. */
+export interface ApproveAllRequest {
+  ids: string[];
+}
+
+/** One id POST /api/v1/approval/approve could not approve. */
+export interface ApproveFailure {
+  id: string;
+  message: string;
+}
+
+/** 200 body of POST /api/v1/approval/approve: the ids approved and the ones that failed, in request order. */
+export interface ApprovalBulkResponse {
+  approved: string[];
+  failed: ApproveFailure[];
+  generation: number;
+  data_hash: string;
+  warning?: string;
 }
 
 /** Body of POST /api/v1/issues/{id}/answer (pkg/api/dto.go AnswerRequest). At least one of the two. */

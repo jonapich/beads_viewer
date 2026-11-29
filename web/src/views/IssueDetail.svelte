@@ -15,7 +15,7 @@
   import RowActionsPopover from "../components/issues/RowActionsPopover.svelte";
   import DescriptionEditor from "../components/detail/DescriptionEditor.svelte";
   import { refocus as refocusOn, refocusForm } from "../components/detail/focus";
-  import { patchIssue, postAnswer, postSignoff, putPriority, setCloseCandidate } from "../lib/api/client";
+  import { patchIssue, postAnswer, postApproval, postApproveAll, postSignoff, putPriority, setCloseCandidate } from "../lib/api/client";
   import { IssueActions } from "../lib/issues/actions.svelte";
   import { actionTarget, designOpenByDefault, isReadOnly, noteHolds, readOnlyNotice, relationshipCount } from "../lib/issues/detail";
   import { DetailFeed } from "../lib/issues/detail-feed.svelte";
@@ -49,7 +49,7 @@
   const writes = $derived(feed.meta?.capabilities?.writes ?? false);
   const readOnly = $derived(isReadOnly(writes, detail));
   const actions = new IssueActions({
-    client: { postSignoff, postAnswer, putPriority, setCloseCandidate },
+    client: { postSignoff, postAnswer, postApproval, postApproveAll, putPriority, setCloseCandidate },
     toasts,
     writable: () => !readOnly,
     // After our own write lands, the open field editors move to the new updated_at (when their

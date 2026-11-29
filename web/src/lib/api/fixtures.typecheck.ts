@@ -3,6 +3,8 @@
 // imported by nothing, so it never ships.
 import type {
   ApiErrorBody,
+  ApprovalBulkResponse,
+  ApprovalResponse,
   FileStatResponse,
   HealthResponse,
   InboxResponse,
@@ -32,6 +34,10 @@ import issueDetail from "./__fixtures__/issue-detail.json";
 import issueDetailDecision from "./__fixtures__/issue-detail-decision.json";
 import issueDetailSignoff from "./__fixtures__/issue-detail-signoff.json";
 import signoff from "./__fixtures__/signoff.json";
+import approval from "./__fixtures__/approval.json";
+import approveAllResult from "./__fixtures__/approve-all-result.json";
+import issueDetailApproval from "./__fixtures__/issue-detail-approval.json";
+import issueDetailApprovalRejected from "./__fixtures__/issue-detail-approval-rejected.json";
 import inbox from "./__fixtures__/inbox.json";
 import inboxEmpty from "./__fixtures__/inbox-empty.json";
 import pipeline from "./__fixtures__/pipeline.json";
@@ -63,6 +69,10 @@ export const issueDetailFixture: IssueDetail = issueDetail;
 export const issueDetailDecisionFixture: IssueDetail = issueDetailDecision;
 export const issueDetailSignoffFixture: IssueDetail = issueDetailSignoff;
 export const signoffFixture: SignoffResponse = signoff;
+export const approvalFixture: ApprovalResponse = approval;
+export const approveAllResultFixture: ApprovalBulkResponse = approveAllResult;
+export const issueDetailApprovalFixture: IssueDetail = issueDetailApproval;
+export const issueDetailApprovalRejectedFixture: IssueDetail = issueDetailApprovalRejected;
 export const inboxFixture: InboxResponse = inbox;
 export const inboxEmptyFixture: InboxResponse = inboxEmpty;
 export const pipelineFixture: PipelineResponse = pipeline;

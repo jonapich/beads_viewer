@@ -2,6 +2,10 @@ import { session } from "../session.svelte";
 import type {
   AnswerRequest,
   ApiErrorBody,
+  ApprovalBulkResponse,
+  ApprovalRequest,
+  ApprovalResponse,
+  ApproveAllRequest,
   FileStatResponse,
   HealthResponse,
   InboxResponse,
@@ -166,6 +170,13 @@ export const getSignoff = (signal?: AbortSignal) => getJSON<SignoffResponse>("/a
 export const getSignoffIfChanged = (etag: string | null, signal?: AbortSignal) =>
   getJSONIfChanged<SignoffResponse>("/api/v1/signoff", etag, { signal });
 
+/** Open beads pending approval, grouped by epic. */
+export const getApproval = (signal?: AbortSignal) => getJSON<ApprovalResponse>("/api/v1/approval", { signal });
+
+/** Conditional GET of the approval list: null means the cached copy is current. */
+export const getApprovalIfChanged = (etag: string | null, signal?: AbortSignal) =>
+  getJSONIfChanged<ApprovalResponse>("/api/v1/approval", etag, { signal });
+
 /**
  * What each path of bead text is (at most 64 per call): the file it names under the served
  * directories, or why it is not served. 404 files_disabled when the server serves no files.
@@ -256,6 +267,14 @@ const issueActionPath = (id: string, tail: string): ApiPath => `/api/v1/issues/$
 /** Approves (approve: true) or disputes (approve: false, with a note) a closed issue awaiting sign-off. */
 export const postSignoff = (id: string, req: SignoffRequest) =>
   sendJSON<WriteResponse>("POST", issueActionPath(id, "signoff"), req);
+
+/** Approves (approve: true) or rejects (approve: false; the note is the optional close reason) an open bead pending approval. */
+export const postApproval = (id: string, req: ApprovalRequest) =>
+  sendJSON<WriteResponse>("POST", issueActionPath(id, "approval"), req);
+
+/** Approves up to 100 beads in one request; per-id failures come back in the body, not as an error. */
+export const postApproveAll = (ids: readonly string[]) =>
+  sendJSON<ApprovalBulkResponse>("POST", "/api/v1/approval/approve", { ids: [...ids] } satisfies ApproveAllRequest);
 
 /** Answers a needs-decision / needs-design issue: an option key, free text, or both. */
 export const postAnswer = (id: string, req: AnswerRequest) =>
