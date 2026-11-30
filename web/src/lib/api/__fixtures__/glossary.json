@@ -1,0 +1,13 @@
+{
+  "available": true,
+  "terms": [
+    {
+      "definition": "Architecture decision record. See [the ADR](docs/adr/0001-gui-architecture.md).",
+      "term": "ADR"
+    },
+    {
+      "definition": "A **lifeline** keeps a lease alive.\n\nSecond paragraph.",
+      "term": "Lifeline"
+    }
+  ]
+}

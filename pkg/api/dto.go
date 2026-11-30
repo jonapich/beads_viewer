@@ -658,3 +658,19 @@ type RevealResponse struct {
 	// Path is the absolute path that was shown.
 	Path string `json:"path"`
 }
+
+// GlossaryTerm is one project term and its Markdown definition.
+type GlossaryTerm struct {
+	Term       string `json:"term"`
+	Definition string `json:"definition"`
+}
+
+// GlossaryResponse is GET /api/v1/glossary (beads-xwk). Available is false when
+// the tracker has no glossary (not a bd workspace, or a bd without `bd glossary`)
+// or the first load failed; Terms is then empty, never null. RefreshError is the
+// last failed refresh: Terms keep the last good list.
+type GlossaryResponse struct {
+	Available    bool           `json:"available"`
+	Terms        []GlossaryTerm `json:"terms"`
+	RefreshError string         `json:"refresh_error,omitempty"`
+}

@@ -28,7 +28,8 @@ func TestMain(m *testing.M) {
 	probe := len(os.Args) == 2 && os.Args[1] == "--loader-tracker-fixture"
 	help := len(os.Args) == 3 && os.Args[1] == "update" && os.Args[2] == "--help"
 	export := len(os.Args) == 4 && os.Args[1] == "export" && os.Args[2] == "-o"
-	if mode != "" && (probe || help || export) {
+	glossary := len(os.Args) == 4 && os.Args[1] == "glossary" && os.Args[2] == "list" && os.Args[3] == "--json"
+	if mode != "" && (probe || help || export || glossary) {
 		if export {
 			if runtime.GOOS != "windows" {
 				info, err := os.Stat(filepath.Dir(os.Args[3]))
@@ -49,6 +50,28 @@ func TestMain(m *testing.M) {
 			if err := os.WriteFile(os.Args[3], data, 0o600); err != nil {
 				os.Exit(88)
 			}
+		case "glossary":
+			// Prints BV_LOADER_TEST_PAYLOAD, and records the BEADS_DIR and working
+			// directory it was started with when BV_LOADER_TEST_RECORD is set.
+			data, err := os.ReadFile(os.Getenv("BV_LOADER_TEST_PAYLOAD"))
+			if !glossary || err != nil {
+				os.Exit(87)
+			}
+			if record := os.Getenv("BV_LOADER_TEST_RECORD"); record != "" {
+				wd, _ := os.Getwd()
+				if err := os.WriteFile(record, []byte(os.Getenv("BEADS_DIR")+"\n"+wd+"\n"), 0o600); err != nil {
+					os.Exit(86)
+				}
+			}
+			_, _ = os.Stdout.Write(data)
+		case "glossary-old":
+			_, _ = io.WriteString(os.Stderr, "Error: unknown command \"glossary\" for \"bd\"\n")
+			os.Exit(1)
+		case "glossary-fail":
+			_, _ = io.WriteString(os.Stderr, "dolt exploded\n")
+			os.Exit(3)
+		case "glossary-huge":
+			_, _ = io.WriteString(os.Stdout, "["+strings.Repeat(" ", glossaryOutputLimit+1)+"]")
 		case "noisy-failure":
 			_, _ = io.WriteString(os.Stdout, strings.Repeat("O", 256<<10)+"UNRETAINED-STDOUT-TAIL")
 			_, _ = io.WriteString(os.Stderr, strings.Repeat("E", 256<<10)+"UNRETAINED-STDERR-TAIL")

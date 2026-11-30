@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Dicklesworthstone/beads_viewer/pkg/loader"
 	"github.com/Dicklesworthstone/beads_viewer/pkg/snapshot"
 	"github.com/Dicklesworthstone/beads_viewer/pkg/watcher"
 )
@@ -120,6 +121,14 @@ type Store struct {
 
 	watchMu sync.Mutex
 	w       *watcher.Watcher
+
+	// The glossary (glossary.go): fetched on demand from bd, with its own
+	// one-slot semaphore (not writeSem: a read must not queue behind a write).
+	gl           atomic.Pointer[glossaryState]
+	glSem        chan struct{}
+	glwg         sync.WaitGroup // the priming goroutine
+	glTTL        time.Duration
+	glossaryLoad glossaryLoadFunc // loader.LoadBDGlossary
 }
 
 // NewStore loads path as a phase 1 snapshot and starts Phase 2 in the
@@ -127,9 +136,15 @@ type Store struct {
 // cancels Phase 2 and any reload. opts.AnalysisContext is overwritten with a
 // per-load context derived from that lifetime.
 func NewStore(ctx context.Context, path string, opts snapshot.LoadOptions) (*Store, error) {
-	return newStore(ctx, path, opts, snapshot.Load, func(ctx context.Context, s *snapshot.Snapshot) (*snapshot.Snapshot, error) {
+	s, err := newStore(ctx, path, opts, snapshot.Load, func(ctx context.Context, s *snapshot.Snapshot) (*snapshot.Snapshot, error) {
 		return s.CompletePhase2(ctx)
 	})
+	if err != nil {
+		return nil, err
+	}
+	// In the background, so a slow or missing bd never delays startup.
+	s.primeGlossary()
+	return s, nil
 }
 
 func newStore(ctx context.Context, path string, opts snapshot.LoadOptions, load loadFunc, complete completeFunc) (*Store, error) {
@@ -138,7 +153,8 @@ func newStore(ctx context.Context, path string, opts snapshot.LoadOptions, load 
 	}
 	sctx, cancel := context.WithCancel(ctx)
 	s := &Store{ctx: sctx, cancel: cancel, path: path, opts: opts, load: load, complete: complete,
-		writeSem: make(chan struct{}, 1)}
+		writeSem: make(chan struct{}, 1),
+		glSem:    make(chan struct{}, 1), glTTL: glossaryTTL, glossaryLoad: loader.LoadBDGlossary}
 	s.hub.init()
 
 	snap, lctx, lcancel, err := s.loadSnapshot()
@@ -204,6 +220,7 @@ func (s *Store) Close() {
 	s.reloadMu.Lock()
 	s.reloadMu.Unlock() //nolint:staticcheck // empty critical section is the barrier
 	s.p2wg.Wait()
+	s.glwg.Wait()
 }
 
 // waitPhase2 blocks until every running Phase 2 goroutine has finished or ctx

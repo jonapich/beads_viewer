@@ -119,6 +119,22 @@ export interface FileStatResponse {
   files: FileStat[];
 }
 
+/** One project term and its Markdown definition (pkg/api/dto.go GlossaryTerm). */
+export interface GlossaryTerm {
+  term: string;
+  definition: string;
+}
+/**
+ * GET /api/v1/glossary (beads-xwk): the terms from `bd glossary list --json`. `available` is false
+ * when the tracker has no glossary (not a bd workspace, or an older bd) or the first load failed;
+ * `terms` is then []. `refresh_error` is the last failed refresh, and `terms` keep the last good list.
+ */
+export interface GlossaryResponse {
+  available: boolean;
+  terms: GlossaryTerm[];
+  refresh_error?: string;
+}
+
 /** Data of a GET /api/v1/events "snapshot" message (pkg/api/dto.go SnapshotEvent). A signal: refetch what you show. */
 export interface SnapshotEvent {
   generation: number;

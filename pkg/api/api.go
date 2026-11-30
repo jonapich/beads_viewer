@@ -187,6 +187,8 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request) {
 		s.handleFileStat(w, r)
 	case "/api/v1/file/reveal":
 		s.handleFileReveal(w, r)
+	case "/api/v1/glossary":
+		s.handleGlossary(w, r)
 	default:
 		if strings.HasPrefix(r.URL.Path, issuesPathPrefix) {
 			// /api/v1/issues/{id}/{action} is a write; everything else under

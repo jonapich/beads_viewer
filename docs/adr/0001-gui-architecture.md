@@ -20,6 +20,8 @@ Ground rules from the epic:
   - Approval approve/reject (`POST /api/v1/issues/{id}/approval` and the bulk
     `POST /api/v1/approval/approve`) was added at the user's request (beads-c3r),
     an explicit exception to "parity only": the TUI has no such write.
+  - The glossary (`GET /api/v1/glossary`, and the term highlighting built on it)
+    is a new feature at the user's request (beads-xwk), not TUI parity.
 - No graph view.
 - `--export-pages` and `pkg/export/viewer_assets` stay untouched. They are
   reference only.
@@ -126,6 +128,7 @@ Read (beads-c2o.5):
 | `GET /api/v1/plan` | `analysis.GetExecutionPlan`, the TUI path; structure only, never 503 (served at phase 1); `triage_score` once triage exists. Items carry `issue_type`, `assignee` and `unblocks_ids`; `total_in_progress` overlaps `total_actionable`/`total_blocked` |
 | `GET /api/v1/search?q=` | the TUI's search path (`pkg/search`) |
 | `GET /api/v1/signoff` | the TUI agent-desk data (lifted with the snapshot if it lives in `pkg/ui`) |
+| `GET /api/v1/glossary` | the project glossary (beads-xwk), pulled on demand from `bd glossary list --json` (`loader.LoadBDGlossary`: bd from `PATH`, run from the parent of `.beads`, same environment as the `bd export` refresh), not from the snapshot: a glossary edit does not touch `issues.jsonl`, so the store never reloads for it. Cached for 2 s with one bd process at a time; a failed refresh keeps the last good terms and sets `refresh_error`. Returns `{available, terms: [{term, definition}], refresh_error?}`; `available` is false (and `terms` `[]`) for a non-bd source or a bd without `bd glossary`. ETag `"gl-<16 hex of sha256(body)>"`, independent of the snapshot ETag; 304 on `If-None-Match`. Needs no loaded snapshot |
 | `GET /api/v1/events` | SSE (§4) |
 
 Views beyond these (plan, labels, sprints, history) get endpoints when their
