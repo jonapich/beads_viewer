@@ -1,6 +1,7 @@
 // Pure rules of the full-page issue detail view (views/IssueDetail.svelte). Everything
 // the page decides from the API's IssueDetail lives here so it is unit-tested.
 import type { BlockerCounts, IssueComment, IssueDetail, Link, ListItem, MetaResponse, RelatedRef, SignoffItem } from "../api/types";
+import { safeHref } from "../markdown";
 import { displayStatus, type DisplayStatus } from "./model";
 import { READ_ONLY_TITLE } from "./writes";
 
@@ -49,6 +50,32 @@ export function designOpenByDefault(design: string | undefined): boolean {
 /** The links bd stored on the issue itself (metadata link.<kind>); those found in comment text are left out. */
 export function typedLinks(d: Pick<IssueDetail, "links">): Link[] {
   return d.links.filter((l) => l.source === "typed");
+}
+
+/**
+ * A link target that is a local path or a file: URL (not http/https): bv serves it through
+ * /api/v1/file, so it is never an href. A commit link ("owner/repo sha") has a slash too, so
+ * callers skip kind "commit".
+ */
+export function isLocalPath(url: string): boolean {
+  const u = url.trim();
+  return !safeHref(u) && (/^file:/i.test(u) || /[\\/]/.test(u));
+}
+
+/** A link whose target is a local file (never a commit): drawn through the file endpoint, not as an href. */
+export function isLocalLink(l: Pick<Link, "kind" | "url">): boolean {
+  return l.kind !== "commit" && isLocalPath(l.url);
+}
+
+/** Typed capture links that name a local file: drawn as thumbnails, not as link rows. */
+export function localCaptures(d: Pick<IssueDetail, "links">): Link[] {
+  return typedLinks(d).filter((l) => l.kind === "capture" && isLocalLink(l));
+}
+
+/** The links shown as rows: all of them except the local captures (those are drawn as thumbnails). */
+export function rowLinks(d: Pick<IssueDetail, "links">): Link[] {
+  const caps = new Set<Link>(localCaptures(d));
+  return d.links.filter((l) => !caps.has(l));
 }
 
 /** The host of a link for display; the URL itself when it does not parse. */

@@ -2,13 +2,15 @@
   import type { IssueDetail } from "../../lib/api/types";
   import { KIND_LABEL, isLongText, isQuestionTab, isWebUrl, judgeLink, waitNotice, type DeskTab, type Outcome, type RowKind } from "../../lib/desk/desk";
   import type { IssueActions } from "../../lib/issues/actions.svelte";
-  import { actionTarget, linkHost } from "../../lib/issues/detail";
+  import { actionTarget, isLocalLink, isLocalPath, linkHost, localCaptures, rowLinks } from "../../lib/issues/detail";
   import type { DeferRequest } from "../../lib/api/types";
   import { deferNotice as deferNoticeOf, deferPillOf, deferReasonOf } from "../../lib/issues/deferred";
   import { awaitsSignoff, canAnswer } from "../../lib/issues/model";
   import { READ_ONLY_TITLE } from "../../lib/issues/writes";
   import CopyId from "../CopyId.svelte";
   import CopyValue from "../CopyValue.svelte";
+  import CaptureStrip from "../files/CaptureStrip.svelte";
+  import FileRef from "../files/FileRef.svelte";
   import DeferredPill from "../issues/DeferredPill.svelte";
   import DeferForm from "./DeferForm.svelte";
   import IdLink from "../IdLink.svelte";
@@ -64,7 +66,11 @@
   // The bead has left the list's state without the user's write here: answered or signed off elsewhere.
   const gone = $derived(vanished || outcome?.kind === "elsewhere" || (detail !== null && !outcome && card === null));
   // What a ready question is judged against (a waiting one shows its notice instead).
-  const judge = $derived(detail ? judgeLink(detail.links, tab) : undefined);
+  // A local capture or mock never becomes an "Open ..." button (a path is not a URL the browser can
+  // open): the captures show as thumbnails, a local mock as a file row. A build keeps its own branch.
+  const judge = $derived(detail ? judgeLink(detail.links.filter((l) => l.kind === "build" || !isLocalPath(l.url)), tab) : undefined);
+  const caps = $derived(detail ? localCaptures(detail) : []);
+  const rows = $derived(detail ? rowLinks(detail) : []);
   const waiting = $derived(detail?.decision?.waiting === true);
   // The chip names the row's kind (a row keeps it once answered, when the labels no longer say);
   // on a question tab the tab is the fallback.
@@ -158,6 +164,13 @@
       </div>
     {/if}
 
+    {#if caps.length > 0}
+      <section class="caps">
+        <h3>Captures ({caps.length})</h3>
+        <CaptureStrip captures={caps.map((l) => l.url)} notes={caps.map((l) => l.note)} />
+      </section>
+    {/if}
+
     {#if card === "decision" && detail.decision}
       {#if waiting}
         <!-- Informational only: the user can always answer, here and on the issue page. -->
@@ -206,14 +219,22 @@
       />
     {/if}
 
-    {#if detail.links.length > 0}
+    {#if rows.length > 0}
       <section class="sec">
-        <h3>Links ({detail.links.length})</h3>
-        {#each detail.links as l, i (i)}
-          <a class="lnk" href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}>
-            <span class="lk">{l.kind}</span>
-            <span class="lu">{linkHost(l.url)}{l.note ? ` · ${l.note}` : ""}</span>
-          </a>
+        <h3>Links ({rows.length})</h3>
+        {#each rows as l, i (i)}
+          {#if isLocalLink(l)}
+            <!-- A local file goes through the file endpoint (FileRef), never an href: a relative path would 404. -->
+            <div class="lnk">
+              <span class="lk">{l.kind}</span>
+              <span class="lu"><FileRef path={l.url} text={l.url} explicit={true} code={false} />{l.note ? ` · ${l.note}` : ""}</span>
+            </div>
+          {:else}
+            <a class="lnk" href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}>
+              <span class="lk">{l.kind}</span>
+              <span class="lu">{linkHost(l.url)}{l.note ? ` · ${l.note}` : ""}</span>
+            </a>
+          {/if}
         {/each}
       </section>
     {/if}
@@ -388,7 +409,11 @@
   .sec {
     margin-top: var(--space-4);
   }
-  .sec h3 {
+  .caps {
+    margin: 0 0 var(--space-3);
+  }
+  .sec h3,
+  .caps h3 {
     margin: 0 0 6px;
     font-size: var(--text-sm);
     color: var(--text-muted);

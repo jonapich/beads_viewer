@@ -6,6 +6,7 @@
   import DetailSkeleton from "../components/detail/DetailSkeleton.svelte";
   import FieldRail from "../components/detail/FieldRail.svelte";
   import History from "../components/detail/History.svelte";
+  import CaptureStrip from "../components/files/CaptureStrip.svelte";
   import InlineText from "../components/detail/InlineText.svelte";
   import Markdown from "../components/detail/Markdown.svelte";
   import Relationships from "../components/detail/Relationships.svelte";
@@ -19,7 +20,7 @@
   import { patchIssue, postAnswer, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../lib/api/client";
   import { IssueActions } from "../lib/issues/actions.svelte";
   import { deferNotice } from "../lib/issues/deferred";
-  import { actionTarget, designOpenByDefault, isReadOnly, noteHolds, readOnlyNotice, relationshipCount } from "../lib/issues/detail";
+  import { actionTarget, designOpenByDefault, isReadOnly, localCaptures, noteHolds, readOnlyNotice, relationshipCount } from "../lib/issues/detail";
   import { DetailFeed } from "../lib/issues/detail-feed.svelte";
   import type { IssueDetail as IssueDetailT } from "../lib/api/types";
   import { IssueEdits } from "../lib/issues/edits.svelte";
@@ -45,6 +46,8 @@
     return Date.now();
   });
   const notice = $derived(readOnlyNotice(feed.meta, detail));
+  // The typed capture links that name a local file: drawn as thumbnails under the card.
+  const caps = $derived(detail ? localCaptures(detail) : []);
 
   // ---- writes: the beads-c2o.19 quick actions, the same ones the peek drawer uses.
   // Writes need a writable tracker, and an issue whose own route is writable (the detail says why not).
@@ -208,6 +211,12 @@
           />
         {:else if done}
           <ResolvedNote kind={done.kind} followUp={actions.followUps[detail.id]} />
+        {/if}
+
+        {#if caps.length > 0}
+          <Section name="captures" title="Captures" count={caps.length} bind:open={() => isOpen("captures", true), (v) => setOpen("captures", v)}>
+            <CaptureStrip captures={caps.map((l) => l.url)} notes={caps.map((l) => l.note)} />
+          </Section>
         {/if}
 
         {#if detail.status === "closed" && detail.close_reason}

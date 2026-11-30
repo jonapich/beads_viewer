@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { IssueDetail } from "../../lib/api/types";
-  import { absTime, linkHost, stageOf, typedLinks } from "../../lib/issues/detail";
+  import { absTime, isLocalLink, linkHost, localCaptures, stageOf, typedLinks } from "../../lib/issues/detail";
   import { EDIT_TYPES, withCurrent, type IssueEdits } from "../../lib/issues/edits.svelte";
   import { labelClass } from "../../lib/issues/label-color";
   import { CLOSE_CANDIDATE, READ_ONLY_TITLE } from "../../lib/issues/writes";
   import { safeHref } from "../../lib/markdown";
+  import FileRef from "../files/FileRef.svelte";
   import TypeIcon from "../issues/TypeIcon.svelte";
   import EditButtons from "./EditButtons.svelte";
   import EditError from "./EditError.svelte";
@@ -62,7 +63,11 @@
   const labels = $derived(detail.labels.filter((l) => l !== CLOSE_CANDIDATE));
   const candidate = $derived(detail.labels.includes(CLOSE_CANDIDATE));
   const stage = $derived(stageOf(detail));
-  const links = $derived(typedLinks(detail));
+  // The local captures are drawn as thumbnails in the Captures section, not here.
+  const links = $derived.by(() => {
+    const caps = localCaptures(detail);
+    return typedLinks(detail).filter((l) => !caps.includes(l));
+  });
   /** The date and time without the zone: every timestamp is UTC, said once in the title. */
   const noZone = (iso: string) => absTime(iso).replace(" UTC", "");
 </script>
@@ -177,7 +182,10 @@
     <Field label="Links" name="links">
       {#each links as l, i (i)}
         {@const href = safeHref(l.url)}
-        {#if href}
+        {#if isLocalLink(l)}
+          <!-- A local file goes through the file endpoint, never an href (a relative path would 404). -->
+          <span class="chip"><span class="muted">{l.kind}</span> <FileRef path={l.url} text={l.url} explicit={true} code={false} /></span>
+        {:else if href}
           <a class="chip" {href} target="_blank" rel="noopener noreferrer"><span class="muted">{l.kind}</span> {linkHost(l.url)}</a>
         {:else}
           <span class="chip"><span class="muted">{l.kind}</span> {linkHost(l.url)}</span>

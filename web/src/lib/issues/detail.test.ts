@@ -12,16 +12,20 @@ import {
   historyEvents,
   humanKey,
   isNothing,
+  isLocalLink,
+  isLocalPath,
   isReadOnly,
   isScalar,
   kindCounts,
   linkHost,
+  localCaptures,
   noteHolds,
   pillStatus,
   readOnlyNotice,
   relatedTag,
   relationshipCount,
   relTime,
+  rowLinks,
   shortDate,
   signoffHasParts,
   signoffPill,
@@ -89,6 +93,45 @@ describe("typedLinks / linkHost", () => {
     expect(linkHost("https://claude.ai/code/artifact/abc")).toBe("claude.ai");
     expect(linkHost("http://localhost:7777/x")).toBe("localhost:7777");
     expect(linkHost("not a url")).toBe("not a url");
+  });
+});
+
+describe("local links and captures", () => {
+  const lk = (kind: string, url: string, source = "typed"): Link => ({ kind, url, source });
+
+  it("takes a relative path, a file: URL and a drive path as local, and http(s) and a bare sha as not", () => {
+    expect(isLocalPath(".beads/captures/x/a.png")).toBe(true);
+    expect(isLocalPath("builds\\game.zip")).toBe(true);
+    expect(isLocalPath("file:///C:/shots/a.png")).toBe(true);
+    expect(isLocalPath("C:\\shots\\a.png")).toBe(true);
+    expect(isLocalPath("https://example.test/a.png")).toBe(false);
+    expect(isLocalPath("http://example.test/a/b.png")).toBe(false);
+    expect(isLocalPath("abc1234")).toBe(false);
+    expect(isLocalPath("not a url")).toBe(false);
+  });
+
+  it("never takes a commit link for a local file, though 'owner/repo sha' has a slash", () => {
+    expect(isLocalLink(lk("commit", "owner/repo abc1234"))).toBe(false);
+    expect(isLocalLink(lk("capture", ".beads/captures/x/a.png"))).toBe(true);
+  });
+
+  it("lists the typed capture links that name a local file, and leaves the rest as rows", () => {
+    const links = [
+      lk("capture", ".beads/captures/x/a.png"),
+      lk("capture", "https://example.test/remote.png"),
+      lk("capture", ".beads/captures/x/from-comment.png", "comment"),
+      lk("mock", ".beads/mocks/m.html"),
+      lk("commit", "owner/repo abc1234"),
+    ];
+    expect(localCaptures({ links }).map((l) => l.url)).toEqual([".beads/captures/x/a.png"]);
+    expect(rowLinks({ links }).map((l) => l.url)).toEqual([
+      "https://example.test/remote.png",
+      ".beads/captures/x/from-comment.png",
+      ".beads/mocks/m.html",
+      "owner/repo abc1234",
+    ]);
+    expect(localCaptures({ links: [] })).toEqual([]);
+    expect(rowLinks({ links: [] })).toEqual([]);
   });
 });
 

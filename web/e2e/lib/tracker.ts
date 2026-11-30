@@ -32,7 +32,7 @@ export interface Manifest {
   deskB: string;
   /** "Desk design question": needs-design with no mock attached; the desk must still let the user answer it. */
   deskDesign: string;
-  /** "Desk spec question": needs-spec; the only row of the desk Spec tab (the Skip-on-the-last-row target). */
+  /** "Desk spec question": needs-spec; the only row of the desk Spec tab (the Skip-on-the-last-row target). It carries a typed capture link to .beads/captures/e2e/one.png with the note CAPTURE_NOTE (never written). */
   deskSpec: string;
   /** "Desk playtest question" and "Desk playtest two": needs-playtest; the Playtest tab's two rows (A is the answer target, both the Skip targets). */
   deskPlaytest: string;
@@ -133,6 +133,9 @@ export const GLOSSARY_DESCRIPTION = "The lifeline keeps a lease alive; written a
 
 /** The files the "Captured target" bead names, relative to the tracker directory. */
 export const CAPTURE_DIR = ".beads/captures/e2e";
+
+/** The note of the capture link on deskSpec (beads-ru1): shown as the caption under the thumbnail. */
+export const CAPTURE_NOTE = "cart";
 
 const CAPTURED_DESCRIPTION = [
   "Shots of the cart: ![first](.beads/captures/e2e/one.png) and ![second](.beads/captures/e2e/two.png).",
@@ -310,6 +313,8 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   bd(bdExe, dir, "update", deskPlaytestWait, "--wait-on", "build", "--wait-note", "the 0.4 build with the boss fight");
   bd(bdExe, dir, "link", "add", deskPlaytest, "--kind", "build", "--url", "builds/game-0.3.zip", "--note", "local build");
   bd(bdExe, dir, "link", "add", deskPlaytestB, "--kind", "build", "--url", "https://example.invalid/builds/0.3", "--note", "hosted build");
+  // A capture attached to an open question (beads-ru1): the path is relative to the project directory, as agents write it.
+  bd(bdExe, dir, "link", "add", deskSpec, "--kind", "capture", "--url", `${CAPTURE_DIR}/one.png`, "--note", CAPTURE_NOTE);
 
   // Set aside the way bv's Defer does it: bd defer with a date and a reason, plus the reason copy bv shows.
   bd(bdExe, dir, "defer", deskDeferred, "--until", "+30d", "--reason", "after the demo");

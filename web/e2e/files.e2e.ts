@@ -1,5 +1,6 @@
+import type { Locator } from "@playwright/test";
 import { expect, row, test } from "./fixtures";
-import { CAPTURE_DIR } from "./lib/tracker";
+import { CAPTURE_DIR, CAPTURE_NOTE } from "./lib/tracker";
 
 // Images inline, clickable local paths and Show in Explorer (beads-c2o.64). The "Captured target" bead
 // names files under .beads/captures/e2e/ that exist in the writable tracker's project directory.
@@ -126,6 +127,30 @@ test.describe("files in bead text", () => {
     await expect(drawer.locator("a.thumb.compact")).toHaveCount(2);
     // The PDF is named twice in the drawer (the sign-off section's where-to-see and the sign-off comment below): assert the section's own link.
     await expect(drawer.locator('[data-sec="signoff"]').getByRole("link", { name: `${CAPTURE_DIR}/doc.pdf` })).toBeVisible();
+  });
+
+  // beads-ru1: a capture link on an open question is a thumbnail with its note, not a dead link.
+  test("a capture link on an open question shows as a thumbnail with its note, on the desk and the issue page", async ({ page, rw, tracker: { ids } }) => {
+    const noDeadLink = async (scope: Locator) => {
+      const hrefs = await scope.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+      expect(hrefs.filter((h) => h.startsWith(".beads") || h.startsWith("/.beads"))).toEqual([]);
+    };
+
+    await page.goto(`${rw.base}/desk?tab=spec&id=${ids.deskSpec}`);
+    const pane = page.locator(".pane");
+    const caps = pane.locator(".caps");
+    await expect(caps.locator("a.thumb.tile img")).toHaveAttribute("src", /^\/api\/v1\/file/);
+    await expect(caps.locator("a.thumb.tile img")).toHaveJSProperty("naturalWidth", 10);
+    await expect(caps.locator(".note")).toHaveText(CAPTURE_NOTE);
+    await expect(pane.getByRole("link", { name: /Open capture/ })).toHaveCount(0);
+    await noDeadLink(pane);
+
+    await page.goto(`${rw.base}/issues/${ids.deskSpec}`);
+    const section = page.locator('[data-sec="captures"]');
+    await expect(section.locator("a.thumb.tile img")).toHaveAttribute("src", /^\/api\/v1\/file/);
+    await expect(section.locator("a.thumb.tile img")).toHaveJSProperty("naturalWidth", 10);
+    await expect(section.locator(".note")).toHaveText(CAPTURE_NOTE);
+    await noDeadLink(page.locator("body"));
   });
 
   test("the file endpoint serves files inside the project only, with the sandbox policy", async ({ page, rw }) => {

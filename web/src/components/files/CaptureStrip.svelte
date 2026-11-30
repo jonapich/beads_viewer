@@ -11,8 +11,10 @@
     captures: readonly string[];
     /** tile 144x96 (the sign-off card), compact 96x64 (the drawer). */
     size?: "tile" | "compact";
+    /** A caption per capture, by index (the link notes); sign-offs pass none. */
+    notes?: readonly (string | undefined)[];
   }
-  let { captures, size = "tile" }: Props = $props();
+  let { captures, size = "tile", notes }: Props = $props();
 
   $effect(() => {
     if (!appCaps.files) return;
@@ -25,6 +27,11 @@
   const baseName = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 </script>
 
+{#snippet note(i: number)}
+  {@const n = notes?.[i]}
+  {#if n}<span class="note" title={n}>{n}</span>{/if}
+{/snippet}
+
 <!-- One lightbox group: the captures of this list step together. -->
 <div class="strip" data-lightbox-group>
   {#each captures as c, i (i)}
@@ -33,16 +40,21 @@
     <div class="cell {size}" class:wide={!framed}>
       {#if !appCaps.files}
         <span class="plain" title={c}>{baseName(c)}</span>
+        {@render note(i)}
       {:else if !stat}
         <span class="ph {size}" aria-hidden="true"></span>
+        {@render note(i)}
         <span class="nm">{baseName(c)}</span>
       {:else if stat.status === "ok" && stat.url && !broken[c] && (stat.kind === "image" || stat.kind === "video")}
         <Thumb {stat} alt={baseName(c)} {size} onerror={() => (broken[c] = true)} />
+        {@render note(i)}
         <span class="nm" title={stat.abs}>{baseName(c)}<RevealButton abs={stat.abs ?? ""} /></span>
       {:else if stat.status === "ok" && stat.url && !broken[c]}
         <FileLink {stat} text={baseName(c)} />
+        {@render note(i)}
       {:else}
         <FileChip stat={broken[c] ? { ...stat, status: "unsupported" } : stat} text={c} />
+        {@render note(i)}
       {/if}
     </div>
   {/each}
@@ -70,6 +82,18 @@
   /* A chip or a file link is as wide as its text, not as wide as a tile. */
   .cell.wide {
     max-width: 100%;
+  }
+  /* The link's note under the picture: at most two lines, the full text in the title. */
+  .note {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    color: var(--text);
   }
   .nm {
     max-width: 100%;
