@@ -167,6 +167,7 @@ describe("signoffPill", () => {
     expect(signoffPill("pending").label).toBe("Pending");
     expect(signoffPill("approved").label).toBe("Approved");
     expect(signoffPill("disputed").label).toBe("Disputed");
+    expect(signoffPill("handed_off")).toEqual(signoffPill("disputed"));
     expect(signoffPill("waived").label).toBe("Waived");
     expect(signoffPill("odd")).toEqual({ label: "odd", glyph: "" });
   });

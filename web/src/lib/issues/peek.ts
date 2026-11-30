@@ -18,10 +18,10 @@ export function topReasons(triage: DetailTriage | undefined, n = 3): string[] {
   return all.slice(0, n);
 }
 
-/** Sign-off states shown as a green badge; the rest (pending, disputed) draw attention. */
+/** Sign-off states shown as a green badge; the rest (pending, disputed, handed_off) draw attention. */
 export function signoffTone(state: string): "ok" | "bad" | "pending" {
   if (state === "approved" || state === "waived") return "ok";
-  if (state === "disputed") return "bad";
+  if (state === "disputed" || state === "handed_off") return "bad";
   return "pending";
 }
 
@@ -38,6 +38,7 @@ export function signoffLabel(state: string): string {
     case "approved":
       return "Approved";
     case "disputed":
+    case "handed_off": // the badge adds "→ <follow-up>"
       return "Disputed";
     case "waived":
       return "Waived";

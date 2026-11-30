@@ -50,6 +50,7 @@ describe("peek helpers", () => {
     expect(signoffLabel("pending")).toBe("Awaiting sign-off");
     expect(signoffLabel("approved")).toBe("Approved");
     expect(signoffLabel("disputed")).toBe("Disputed");
+    expect(signoffLabel("handed_off")).toBe("Disputed");
     expect(signoffLabel("waived")).toBe("Waived");
     expect(signoffLabel("odd")).toBe("odd");
   });
@@ -58,6 +59,7 @@ describe("peek helpers", () => {
     expect(signoffTone("approved")).toBe("ok");
     expect(signoffTone("waived")).toBe("ok");
     expect(signoffTone("disputed")).toBe("bad");
+    expect(signoffTone("handed_off")).toBe("bad");
     expect(signoffTone("pending")).toBe("pending");
     expect(sig.signoff?.state).toBe("pending");
   });

@@ -17,21 +17,36 @@ const (
 	LabelNeedsSignoff = "needs-signoff"
 	KindSignoff       = "signoff"
 	SignoffMetaKey    = "signoff"
+	// SignoffResolvedByMetaKey names the bead that carries a handed-off dispute
+	// (bd signoff --dispute sets it to the follow-up it files).
+	SignoffResolvedByMetaKey = "signoff_resolved_by"
 
 	SignoffPending  = "pending"
 	SignoffApproved = "approved"
 	SignoffDisputed = "disputed"
+	// SignoffHandedOff is a dispute taken over by a follow-up bead: the source
+	// stays closed and leaves the disputed state until the follow-up is approved.
+	// Never pending: it needs no attention from the user.
+	SignoffHandedOff = "handed_off"
 )
+
+// SignoffResolvedBy returns the id of the bead a handed-off sign-off waits on,
+// or "" (bd before the hand-off, or another state).
+func SignoffResolvedBy(issue model.Issue) string {
+	return metaString(issue.MetadataMap(), SignoffResolvedByMetaKey)
+}
 
 // SignoffItem is one closed bead awaiting sign-off.
 type SignoffItem struct {
-	ID         string     `json:"id"`
-	Title      string     `json:"title"`
-	Epic       string     `json:"epic,omitempty"`
-	Priority   int        `json:"priority"`
-	ClosedAt   *time.Time `json:"closed_at,omitempty"`
-	State      string     `json:"state"`
-	HasComment bool       `json:"has_signoff_comment"`
+	ID       string     `json:"id"`
+	Title    string     `json:"title"`
+	Epic     string     `json:"epic,omitempty"`
+	Priority int        `json:"priority"`
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+	State    string     `json:"state"`
+	// ResolvedBy is the follow-up bead a handed_off sign-off waits on.
+	ResolvedBy string `json:"resolved_by,omitempty"`
+	HasComment bool   `json:"has_signoff_comment"`
 	// The signoff comment's four parts, as lists of lines.
 	CallsMade        []string `json:"calls_made,omitempty"`
 	WhatChanged      []string `json:"what_changed,omitempty"`
@@ -175,6 +190,9 @@ func ParseSignoff(issue model.Issue) SignoffItem {
 	item := SignoffItem{
 		ID: issue.ID, Title: issue.Title, Priority: issue.Priority, ClosedAt: issue.ClosedAt,
 		State: SignoffState(issue), Links: Links(issue),
+	}
+	if item.State == SignoffHandedOff {
+		item.ResolvedBy = SignoffResolvedBy(issue)
 	}
 	var body string
 	for i := len(issue.Comments) - 1; i >= 0; i-- {

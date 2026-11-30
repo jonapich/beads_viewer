@@ -148,6 +148,8 @@
   // lands: after a write the list says "done" first. Gate the actions on it, so a write that
   // just succeeded is not offered again.
   const signoffState = $derived(item ? (item.signoff ?? "") : (detail?.signoff?.state ?? ""));
+  // The follow-up a handed_off dispute waits on (the list item is the fresher source, as above).
+  const resolvedBy = $derived(signoffState === "handed_off" ? ((item ? item.signoff_resolved_by : detail?.signoff?.resolved_by) ?? "") : "");
   // The server sends no decision for a closed issue even if it still carries the label.
   const hasDecision = $derived(item ? canAnswer(item) : !!detail?.decision);
   // Writes need a writable tracker, and an issue whose own route is writable (the detail says why not).
@@ -247,6 +249,7 @@
       <div class="sec" class:hl={highlighted === "signoff"} data-sec="signoff">
         <h3>Sign-off</h3>
         <span class="badge" data-tone={signoffTone(signoffState)}>{signoffLabel(signoffState)}</span>
+        {#if resolvedBy}<span class="faint">→</span> <IdLink id={resolvedBy} />{/if}
         {#if awaitsSignoffNow}
           <SignoffActions
             issueId={id}

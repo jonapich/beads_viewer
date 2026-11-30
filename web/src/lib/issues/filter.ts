@@ -35,7 +35,8 @@ export function isStateFilter(v: unknown): v is StateFilter {
 export function stateMatches(item: ListItem, s: StateFilter, sticky?: ReadonlySet<string>): boolean {
   switch (s) {
     case "active":
-      // "disputed" stays in: it still needs attention.
+      // "disputed" stays in: it still needs attention. "handed_off" (a dispute a follow-up bead
+      // has taken over) is settled and drops out; the follow-up carries it.
       return item.status !== "closed" || item.signoff === "pending" || item.signoff === "disputed" || !!sticky?.has(item.id);
     case "open":
       return item.status !== "closed";

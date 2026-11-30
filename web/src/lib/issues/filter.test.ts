@@ -24,6 +24,11 @@ describe("State filter", () => {
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "disputed" }), "active")).toBe(true);
   });
 
+  it("Active drops a closed issue whose dispute a follow-up has taken over (handed_off)", () => {
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "handed_off", signoff_resolved_by: "b" }), "active")).toBe(false);
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "handed_off", signoff_resolved_by: "b" }), "closed")).toBe(true);
+  });
+
   it("covers open, ready, closed and all", () => {
     const closed = mkItem("c", { status: "closed", signoff: "pending" });
     const open = mkItem("o");

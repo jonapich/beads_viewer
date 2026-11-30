@@ -168,7 +168,7 @@
 
   {#if detail.signoff}
     <Field label="Sign-off" name="signoff">
-      <SignoffPill state={detail.signoff.state} />
+      <SignoffPill state={detail.signoff.state} resolvedBy={detail.signoff.resolved_by ?? ""} />
     </Field>
   {/if}
 

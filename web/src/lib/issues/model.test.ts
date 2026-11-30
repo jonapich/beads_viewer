@@ -69,7 +69,7 @@ describe("status helpers", () => {
 describe("write gating helpers", () => {
   it("awaitsSignoff: a closed issue whose sign-off is pending, nothing else", () => {
     expect(awaitsSignoff(mkItem("a", { status: "closed", signoff: "pending" }))).toBe(true);
-    for (const signoff of ["approved", "disputed", "waived", "none", undefined]) {
+    for (const signoff of ["approved", "disputed", "handed_off", "waived", "none", undefined]) {
       expect(awaitsSignoff(mkItem("a", { status: "closed", signoff }))).toBe(false);
     }
     expect(awaitsSignoff(mkItem("a", { status: "in_progress", signoff: "pending" }))).toBe(false);

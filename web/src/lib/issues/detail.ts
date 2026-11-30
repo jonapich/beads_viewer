@@ -129,6 +129,7 @@ export function signoffPill(state: string): { label: string; glyph: string } {
     case "approved":
       return { label: "Approved", glyph: "✓" };
     case "disputed":
+    case "handed_off": // a dispute a follow-up bead has taken over; the pill adds "→ <follow-up>"
       return { label: "Disputed", glyph: "!" };
     case "waived":
       return { label: "Waived", glyph: "∅" };

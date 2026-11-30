@@ -76,6 +76,20 @@ func TestSignoffStateAndDisputeTitle(t *testing.T) {
 	if SignoffState(model.Issue{Labels: []string{"needs-signoff"}, Metadata: []byte(`{"signoff":"disputed"}`)}) != SignoffDisputed {
 		t.Fatal("metadata state wins over the label")
 	}
+	// A dispute a follow-up has taken over is settled, never pending, and names its resolver.
+	handed := model.Issue{ID: "s", Status: model.StatusClosed, Metadata: []byte(`{"signoff":"handed_off","signoff_resolved_by":"fu-1","signoff_followup":"fu-1"}`)}
+	if SignoffState(handed) != SignoffHandedOff || SignoffResolvedBy(handed) != "fu-1" {
+		t.Fatalf("handed_off: state=%q resolved_by=%q", SignoffState(handed), SignoffResolvedBy(handed))
+	}
+	if got := ParseSignoff(handed); got.State != SignoffHandedOff || got.ResolvedBy != "fu-1" {
+		t.Fatalf("ParseSignoff: %+v", got)
+	}
+	if got := ParseSignoff(model.Issue{ID: "d", Metadata: []byte(`{"signoff":"disputed","signoff_resolved_by":"x"}`)}); got.ResolvedBy != "" {
+		t.Fatalf("only handed_off carries resolved_by: %+v", got)
+	}
+	if BuildSignoffs([]model.Issue{handed}).Total != 0 {
+		t.Fatal("handed_off is not pending")
+	}
 	if DisputeTitle("Clash beat") != "Dispute: Clash beat" {
 		t.Fatal(DisputeTitle("Clash beat"))
 	}

@@ -7,6 +7,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Dicklesworthstone/beads_viewer/pkg/model"
+	"github.com/Dicklesworthstone/beads_viewer/pkg/snapshot"
 )
 
 // item builds a ListItem for tree tests.
@@ -379,5 +382,29 @@ func TestIssuesDeferUntil(t *testing.T) {
 				t.Errorf("%s has an unexpected defer_until", it.ID)
 			}
 		}
+	}
+}
+
+// A dispute a follow-up bead has taken over is listed as handed_off with the bead that carries it;
+// the resolver is sent for that state only.
+func TestListItemHandedOffSignoff(t *testing.T) {
+	issues := []model.Issue{
+		{ID: "src", Status: model.StatusClosed, Metadata: json.RawMessage(`{"signoff":"handed_off","signoff_resolved_by":"fu-1"}`)},
+		{ID: "old", Status: model.StatusClosed, Metadata: json.RawMessage(`{"signoff":"disputed","signoff_resolved_by":"fu-1"}`)},
+		{ID: "fu-1", Status: model.StatusOpen},
+	}
+	idx := buildListIndex(&snapshot.Snapshot{ViewIssues: issues, Issues: issues})
+	got := map[string]ListItem{}
+	for _, it := range idx.items {
+		got[it.ID] = it
+	}
+	if s := got["src"]; s.Signoff != "handed_off" || s.SignoffResolvedBy != "fu-1" {
+		t.Errorf("src = %q resolved_by %q", s.Signoff, s.SignoffResolvedBy)
+	}
+	if o := got["old"]; o.Signoff != "disputed" || o.SignoffResolvedBy != "" {
+		t.Errorf("old = %q resolved_by %q", o.Signoff, o.SignoffResolvedBy)
+	}
+	if got["fu-1"].SignoffResolvedBy != "" {
+		t.Error("an issue outside the sign-off flow carries no resolver")
 	}
 }

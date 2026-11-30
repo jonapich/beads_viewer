@@ -217,8 +217,10 @@ export interface ListItem {
   triage_score?: number;
   quick_win?: boolean;
   is_blocker?: boolean;
-  /** "pending" | "approved" | "disputed" | "waived"; absent outside the sign-off flow. */
+  /** "pending" | "approved" | "disputed" | "handed_off" | "waived"; absent outside the sign-off flow. */
   signoff?: string;
+  /** With signoff "handed_off": the follow-up bead the dispute waits on (an approval of it approves this one). */
+  signoff_resolved_by?: string;
 }
 
 /**
@@ -305,8 +307,10 @@ export interface SignoffItem {
   epic?: string;
   priority: number;
   closed_at?: string;
-  /** "pending" | "approved" | "disputed" | "waived" */
+  /** "pending" | "approved" | "disputed" | "handed_off" | "waived" */
   state: string;
+  /** With state "handed_off": the follow-up bead the dispute waits on. */
+  resolved_by?: string;
   has_signoff_comment: boolean;
   /** Structured calls for the sign-off card rows; [] when none. */
   calls: SignoffCall[];
