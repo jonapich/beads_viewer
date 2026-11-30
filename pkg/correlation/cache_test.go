@@ -492,119 +492,106 @@ func TestNewCachedCorrelatorWithOptionsForwardsExplicitBeadsPath(t *testing.T) {
 
 func TestCachedCorrelator_Singleflight(t *testing.T) {
 	repoPath := initTempGitRepo(t)
-	correlator := NewCachedCorrelator(repoPath)
-	correlator.shouldRefreshFn = neverRefreshForTest
-	beads := []BeadInfo{{ID: "test-1", Status: "open"}}
-	opts := CorrelatorOptions{Limit: 10}
+	// The bubble makes the rendezvous deterministic: synctest.Wait returns only
+	// once every other goroutine is durably blocked, so no sleep or deadline
+	// decides whether all callers are in flight.
+	synctest.Test(t, func(t *testing.T) {
+		correlator := NewCachedCorrelator(repoPath)
+		correlator.shouldRefreshFn = neverRefreshForTest
+		beads := []BeadInfo{{ID: "test-1", Status: "open"}}
+		opts := CorrelatorOptions{Limit: 10}
 
-	var calls atomic.Int32
-	var started atomic.Int32
-	generateStarted := make(chan struct{})
-	releaseGenerate := make(chan struct{})
+		var calls atomic.Int32
+		generateStarted := make(chan struct{})
+		releaseGenerate := make(chan struct{})
 
-	correlator.generateReportFn = func([]BeadInfo, CorrelatorOptions) (*HistoryReport, error) {
-		calls.Add(1)
+		correlator.generateReportFn = func([]BeadInfo, CorrelatorOptions) (*HistoryReport, error) {
+			calls.Add(1)
+			select {
+			case <-generateStarted:
+			default:
+				close(generateStarted)
+			}
+			<-releaseGenerate
+			return &HistoryReport{
+				GeneratedAt: time.Now().UTC(),
+				Histories:   map[string]BeadHistory{"test-1": {BeadID: "test-1"}},
+			}, nil
+		}
+
+		const workers = 16
+		var wg sync.WaitGroup
+		wg.Add(workers)
+
+		errCh := make(chan error, workers)
+		reports := make(chan *HistoryReport, workers)
+
+		for i := 0; i < workers; i++ {
+			go func() {
+				defer wg.Done()
+				report, err := correlator.GenerateReport(beads, opts)
+				if err != nil {
+					errCh <- err
+					return
+				}
+				reports <- report
+			}()
+		}
+
+		// Starting GenerateReport does not mean the caller has resolved Git HEAD
+		// or joined the flight. Wait until the leader is blocked on
+		// releaseGenerate and every follower is blocked inside singleflight.
+		synctest.Wait()
 		select {
 		case <-generateStarted:
 		default:
-			close(generateStarted)
+			t.Fatal("report generation did not start")
 		}
-		<-releaseGenerate
-		return &HistoryReport{
-			GeneratedAt: time.Now().UTC(),
-			Histories:   map[string]BeadHistory{"test-1": {BeadID: "test-1"}},
-		}, nil
-	}
+		if got := calls.Load(); got != 1 {
+			t.Fatalf("underlying GenerateReport calls while all callers were in flight = %d, want 1", got)
+		}
 
-	const workers = 16
-	start := make(chan struct{})
-	var ready sync.WaitGroup
-	ready.Add(workers)
+		close(releaseGenerate)
+		wg.Wait()
+		close(errCh)
+		close(reports)
 
-	var wg sync.WaitGroup
-	wg.Add(workers)
-
-	errCh := make(chan error, workers)
-	reports := make(chan *HistoryReport, workers)
-
-	testStart := time.Now()
-	for i := 0; i < workers; i++ {
-		go func(id int) {
-			defer wg.Done()
-			ready.Done()
-			<-start
-			started.Add(1)
-			goroutineStart := time.Now()
-
-			report, err := correlator.GenerateReport(beads, opts)
-			t.Logf("goroutine %d returned in %v", id, time.Since(goroutineStart))
+		for err := range errCh {
 			if err != nil {
-				errCh <- err
-				return
+				t.Fatalf("GenerateReport returned error: %v", err)
 			}
-			reports <- report
-		}(i)
-	}
-
-	ready.Wait()
-	close(start)
-
-	select {
-	case <-generateStarted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for report generation to start")
-	}
-
-	deadline := time.Now().Add(2 * time.Second)
-	for started.Load() != workers {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for workers to start, got %d of %d", started.Load(), workers)
 		}
-		time.Sleep(time.Millisecond)
-	}
 
-	time.Sleep(50 * time.Millisecond)
-	close(releaseGenerate)
-	wg.Wait()
-	t.Logf("all goroutines completed in %v", time.Since(testStart))
-	close(errCh)
-	close(reports)
-
-	for err := range errCh {
-		if err != nil {
-			t.Fatalf("GenerateReport returned error: %v", err)
+		if got := calls.Load(); got != 1 {
+			t.Fatalf("underlying GenerateReport calls = %d, want 1", got)
 		}
-	}
 
-	if got := calls.Load(); got != 1 {
-		t.Fatalf("underlying GenerateReport calls = %d, want 1", got)
-	}
-
-	var first *HistoryReport
-	count := 0
-	for report := range reports {
-		if report == nil {
-			t.Fatal("GenerateReport returned nil report")
+		var first *HistoryReport
+		count := 0
+		for report := range reports {
+			if report == nil {
+				t.Fatal("GenerateReport returned nil report")
+			}
+			if first == nil {
+				first = report
+			} else if report != first {
+				t.Fatal("expected all callers to receive the shared report instance")
+			}
+			count++
 		}
-		if first == nil {
-			first = report
-		} else if report != first {
-			t.Fatal("expected all callers to receive the shared report instance")
+
+		if count != workers {
+			t.Fatalf("reports returned = %d, want %d", count, workers)
 		}
-		count++
-	}
 
-	if count != workers {
-		t.Fatalf("reports returned = %d, want %d", count, workers)
-	}
-
-	stats := correlator.CacheStats()
-	if stats.Misses != 1 {
-		t.Fatalf("Misses = %d, want 1", stats.Misses)
-	}
-	if stats.CacheSize != 1 {
-		t.Fatalf("CacheSize = %d, want 1", stats.CacheSize)
-	}
+		stats := correlator.CacheStats()
+		if stats.Misses != 1 {
+			t.Fatalf("Misses = %d, want 1", stats.Misses)
+		}
+		if stats.CacheSize != 1 {
+			t.Fatalf("CacheSize = %d, want 1", stats.CacheSize)
+		}
+	})
 }
 
 func TestCachedCorrelator_DoesNotCacheWhenHeadChangesDuringGenerate(t *testing.T) {
