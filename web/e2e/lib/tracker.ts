@@ -11,7 +11,7 @@ export interface Manifest {
   cart: string;
   /** "Payment form": feature P1, assignee Alice, two comments, blocked by cart. */
   payform: string;
-  /** "Order summary": child of the epic. */
+  /** "Order summary": child of the epic. Its description names the glossary terms (GLOSSARY_DESCRIPTION). */
   summary: string;
   /** "Tax rounding off by a cent": standalone bug P2; the priority target. */
   bug: string;
@@ -124,6 +124,12 @@ const WEBM = Buffer.from(
 );
 const PDF =
   "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+
+/**
+ * The description of the "Order summary" bead (beads-xwk.4): the glossary term Lifeline in plain text and in a code span, and Moonbeam,
+ * a term the glossary test adds itself. Both words are used nowhere else in the fixture.
+ */
+export const GLOSSARY_DESCRIPTION = "The lifeline keeps a lease alive; written as `lifeline` in a code span it stays plain. A moonbeam is added to the glossary by the test.";
 
 /** The files the "Captured target" bead names, relative to the tracker directory. */
 export const CAPTURE_DIR = ".beads/captures/e2e";
@@ -259,12 +265,14 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   // bv watches only the JSONL file; the tests export it explicitly, never wait for bd's throttled auto-export.
   bd(bdExe, dir, "config", "set", "export.auto", "false");
 
+  bd(bdExe, dir, "glossary", "set", "Lifeline", "A **lifeline** keeps a lease alive.");
+
   const create = (title: string, ...args: string[]): string => bdJson<{ id: string }>(bdExe, dir, "create", "--json", title, ...args).id;
 
   const epic = create(TITLES.epic, "--type", "epic", "--priority", "1", "--description", "Redesign the checkout so a returning customer pays in two clicks.");
   const cart = create(TITLES.cart, "--type", "task", "--parent", epic);
   const payform = create(TITLES.payform, "--type", "feature", "--priority", "1", "--parent", epic, "--assignee", "Alice");
-  const summary = create(TITLES.summary, "--type", "task", "--parent", epic);
+  const summary = create(TITLES.summary, "--type", "task", "--parent", epic, "--description", GLOSSARY_DESCRIPTION);
   const bug = create(TITLES.bug, "--type", "bug", "--priority", "2");
   const oldtask = create(TITLES.oldtask, "--type", "task");
   const signoff = create(TITLES.signoff, "--type", "task", "--label", "needs-signoff");

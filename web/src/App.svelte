@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import GlossaryCard from "./components/detail/GlossaryCard.svelte";
   import Lightbox from "./components/files/Lightbox.svelte";
   import Header from "./components/Header.svelte";
   import Nav from "./components/Nav.svelte";
@@ -7,6 +8,7 @@
   import Toasts from "./components/Toasts.svelte";
   import { startNavCounts } from "./lib/desk/nav-counts.svelte";
   import { startFileStats } from "./lib/files.svelte";
+  import { startGlossary } from "./lib/glossary.svelte";
   import { refreshHealth } from "./lib/health";
   import { startLive } from "./lib/live.svelte";
   import { route, startRouter } from "./lib/router/router.svelte";
@@ -22,6 +24,7 @@
     const stopLive = startLive();
     const stopNavCounts = startNavCounts();
     const stopFileStats = startFileStats();
+    const stopGlossary = startGlossary();
     // A restarted server means a new token, so re-check when the tab returns.
     const onVisible = () => {
       if (document.visibilityState === "visible") void refreshHealth();
@@ -33,6 +36,7 @@
       stopRouter();
       stopNavCounts();
       stopFileStats();
+      stopGlossary();
       stopLive();
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -63,6 +67,7 @@
 {/if}
 <Toasts />
 <Lightbox />
+<GlossaryCard />
 
 <style>
   .shell {

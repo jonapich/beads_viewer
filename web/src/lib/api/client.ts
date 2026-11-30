@@ -8,6 +8,7 @@ import type {
   ApproveAllRequest,
   DeferRequest,
   FileStatResponse,
+  GlossaryResponse,
   HealthResponse,
   InboxResponse,
   InsightsResponse,
@@ -163,6 +164,10 @@ export const getIssue = (id: string, signal?: AbortSignal) =>
 /** Conditional GET of one issue: null means the cached copy is current. */
 export const getIssueIfChanged = (id: string, etag: string | null, signal?: AbortSignal) =>
   getJSONIfChanged<IssueDetail>(`/api/v1/issues/${encodeURIComponent(id)}`, etag, { signal });
+
+/** Conditional GET of the project glossary: null means the cached copy is current. The terms are [] (available false) when the tracker has none. */
+export const getGlossaryIfChanged = (etag: string | null, signal?: AbortSignal) =>
+  getJSONIfChanged<GlossaryResponse>("/api/v1/glossary", etag, { signal });
 
 /** Closed beads awaiting sign-off, grouped by epic. */
 export const getSignoff = (signal?: AbortSignal) => getJSON<SignoffResponse>("/api/v1/signoff", { signal });

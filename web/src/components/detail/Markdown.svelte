@@ -1,11 +1,20 @@
 <script lang="ts">
+  import { markBlocks } from "../../lib/glossary";
+  import { getMatcher } from "../../lib/glossary.svelte";
   import { parseMarkdown } from "../../lib/markdown";
   import Inlines from "./Inlines.svelte";
 
-  /** Markdown text of a free-text field. Rendered from an AST: no HTML from the tracker reaches the DOM. */
-  let { src }: { src: string } = $props();
+  interface Props {
+    /** Markdown text of a free-text field. Rendered from an AST: no HTML from the tracker reaches the DOM. */
+    src: string;
+    /** Underline glossary terms (beads-xwk). Off inside the glossary card itself, so cards never nest. */
+    glossary?: boolean;
+  }
 
-  const blocks = $derived(parseMarkdown(src));
+  let { src, glossary = true }: Props = $props();
+
+  const parsed = $derived(parseMarkdown(src));
+  const blocks = $derived(glossary ? markBlocks(parsed, getMatcher()) : parsed);
 </script>
 
 <!-- data-lightbox-group: the images of this text step together in the lightbox. -->
