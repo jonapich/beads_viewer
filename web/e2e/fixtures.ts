@@ -121,3 +121,14 @@ export function writeResponse(page: Page, method: string, id: string, suffix = "
     (r) => r.request().method() === method && new URL(r.url()).pathname === `/api/v1/issues/${id}${suffix}`,
   );
 }
+
+/**
+ * Opens a collapsible section of an issue's details (data-sec="description", "activity", ...). The
+ * sections start collapsed (beads-pcl); a section already open is left as it is.
+ */
+export async function openSection(scope: Page | Locator, name: string): Promise<Locator> {
+  const sec = scope.locator(`[data-sec="${name}"]`);
+  if ((await sec.getAttribute("open")) === null) await sec.locator("summary").click();
+  await expect(sec).toHaveAttribute("open", /.*/);
+  return sec;
+}

@@ -78,6 +78,8 @@ test.describe("issue list", () => {
   test("the peek drawer shows the description, the comments and the history", async ({ page, tracker: { ids } }) => {
     await row(page, ids.epic).locator(".t-btn").click();
     const drawer = page.getByRole("complementary", { name: "Issue details" });
+    // The sections start collapsed (beads-pcl); their text is still in the DOM.
+    for (const sec of ["description", "history"]) await expect(drawer.locator(`[data-sec="${sec}"]`)).not.toHaveAttribute("open", /.*/);
     await expect(drawer.locator('[data-sec="description"]')).toContainText("Redesign the checkout so a returning customer pays in two clicks.");
     await expect(drawer.locator('[data-sec="history"]')).toContainText("Created");
 

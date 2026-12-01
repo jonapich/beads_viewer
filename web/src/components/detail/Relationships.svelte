@@ -11,7 +11,7 @@
     open?: boolean;
   }
 
-  let { detail, open = $bindable(true) }: Props = $props();
+  let { detail, open = $bindable(false) }: Props = $props();
 
   const progress = $derived(childProgress(detail.children));
   // The server computed these (snapshot.BlockerCounts / ActiveDependentsCount): not counted here.

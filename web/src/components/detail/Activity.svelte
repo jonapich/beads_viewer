@@ -11,7 +11,7 @@
     open?: boolean;
   }
 
-  let { detail, now, open = $bindable(true) }: Props = $props();
+  let { detail, now, open = $bindable(false) }: Props = $props();
 
   // View state, kept here so a refetch (every live update) re-renders in place and loses nothing.
   // Per-comment overrides are keyed by comment id (unique across issues); the filter by issue id.

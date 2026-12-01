@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { expect, row, test } from "./fixtures";
+import { expect, openSection, row, test } from "./fixtures";
 import { CAPTURE_DIR, CAPTURE_NOTE } from "./lib/tracker";
 
 // Images inline, clickable local paths and Show in Explorer (beads-c2o.64). The "Captured target" bead
@@ -18,6 +18,7 @@ test.describe("files in bead text", () => {
       if (r.url().includes("example.invalid")) remote.push(r.url());
     });
     await page.goto(`${rw.base}/issues/${ids.captured}`);
+    await openSection(page, "description");
 
     const first = page.locator("img[alt=first]");
     await expect(first).toBeVisible();
@@ -147,6 +148,10 @@ test.describe("files in bead text", () => {
 
     await page.goto(`${rw.base}/issues/${ids.deskSpec}`);
     const section = page.locator('[data-sec="captures"]');
+    // The detail sections start collapsed (beads-pcl).
+    await expect(section).not.toHaveAttribute("open", /.*/);
+    await section.locator("summary").click();
+    await expect(section).toHaveAttribute("open", /.*/);
     await expect(section.locator("a.thumb.tile img")).toHaveAttribute("src", /^\/api\/v1\/file/);
     await expect(section.locator("a.thumb.tile img")).toHaveJSProperty("naturalWidth", 10);
     await expect(section.locator(".note")).toHaveText(CAPTURE_NOTE);

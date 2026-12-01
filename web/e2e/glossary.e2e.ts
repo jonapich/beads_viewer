@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, openSection, test } from "./fixtures";
 
 // Glossary terms in bead text (beads-xwk.4). The fixture's glossary holds "Lifeline"; the "Order
 // summary" bead's description names it in plain text and in a code span.
@@ -6,6 +6,7 @@ import { expect, test } from "./fixtures";
 test("hovering a glossary term shows its definition; the same word in a code span is plain", async ({ page, rw, tracker: { ids } }) => {
   await rw.signIn(page);
   await page.goto(`${rw.base}/issues/${ids.summary}`);
+  await openSection(page, "description");
 
   const prose = page.locator(".prose", { hasText: "keeps a lease alive" });
   const term = prose.locator(".gterm", { hasText: "lifeline" });
@@ -58,6 +59,7 @@ test("a term added with bd shows up when the tab is visible again, without a rel
   const { summary } = tracker.ids;
   await rw.signIn(page);
   await page.goto(`${rw.base}/issues/${summary}`);
+  await openSection(page, "description");
 
   const prose = page.locator(".prose", { hasText: "keeps a lease alive" });
   await expect(prose.locator(".gterm", { hasText: "lifeline" })).toHaveCount(1);

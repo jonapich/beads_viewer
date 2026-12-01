@@ -40,11 +40,12 @@ export function relTime(iso: string, now: number): string {
   return `${Math.floor(h / 24)} d ago`;
 }
 
-/** A design longer than this many lines starts collapsed. */
-export const DESIGN_OPEN_MAX_LINES = 40;
-
-export function designOpenByDefault(design: string | undefined): boolean {
-  return (design ?? "").split("\n").length <= DESIGN_OPEN_MAX_LINES;
+/**
+ * Whether a collapsible section of an issue's details is open. Every section starts collapsed;
+ * `toggled` holds only what the user opened or closed since, keyed `<issue id>:<section name>`.
+ */
+export function sectionOpen(toggled: Readonly<Record<string, boolean>>, id: string, name: string): boolean {
+  return toggled[`${id}:${name}`] ?? false;
 }
 
 /** The links bd stored on the issue itself (metadata link.<kind>); those found in comment text are left out. */

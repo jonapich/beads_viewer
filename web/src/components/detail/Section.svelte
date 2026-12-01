@@ -16,7 +16,7 @@
     children: Snippet;
   }
 
-  let { name, title, count, open = $bindable(true), actions, children }: Props = $props();
+  let { name, title, count, open = $bindable(false), actions, children }: Props = $props();
 </script>
 
 <div class="secw">

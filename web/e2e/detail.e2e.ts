@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, openSection, test } from "./fixtures";
 
 test("the detail page loads straight from its URL", async ({ page, context, rw, tracker: { ids } }) => {
   await rw.signIn(page);
@@ -9,7 +9,10 @@ test("the detail page loads straight from its URL", async ({ page, context, rw, 
   await expect(page.getByRole("navigation", { name: "Parent" })).toContainText("Checkout redesign");
   // The assignee is not shown anywhere (beads-c2o.81), though the fixture assigns this issue to Alice.
   await expect(page.getByRole("complementary", { name: "Details" })).not.toContainText("Alice");
-  // A kinded comment is open by default.
+  // The sections start collapsed (beads-pcl); a kinded comment is open by default once Activity is.
+  await expect(page.locator('[data-sec="activity"]')).not.toHaveAttribute("open", /.*/);
+  await expect(page.getByText("Brief: the payment form must support saved cards.")).toBeHidden();
+  await openSection(page, "activity");
   await expect(page.getByText("Brief: the payment form must support saved cards.")).toBeVisible();
 
   // The copy button next to the id puts the plain id on the clipboard and says so.

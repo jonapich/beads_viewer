@@ -20,7 +20,7 @@
   import { patchIssue, postAnswer, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../lib/api/client";
   import { IssueActions } from "../lib/issues/actions.svelte";
   import { deferNotice } from "../lib/issues/deferred";
-  import { actionTarget, designOpenByDefault, isReadOnly, localCaptures, noteHolds, readOnlyNotice, relationshipCount } from "../lib/issues/detail";
+  import { actionTarget, isReadOnly, localCaptures, noteHolds, readOnlyNotice, relationshipCount, sectionOpen } from "../lib/issues/detail";
   import { DetailFeed } from "../lib/issues/detail-feed.svelte";
   import type { IssueDetail as IssueDetailT } from "../lib/api/types";
   import { IssueEdits } from "../lib/issues/edits.svelte";
@@ -160,10 +160,10 @@
     (p.el.isConnected ? p.el : document.querySelector<HTMLElement>('[data-pop-anchor="prio"]'))?.focus({ preventScroll: true });
   }
 
-  // Which sections the user opened or closed, keyed by issue id and section. A refetch (every live
-  // update) re-renders in place, so nothing is reset; another issue starts from the defaults.
+  // Every section starts collapsed. What the user opened or closed is kept per issue and section: a
+  // refetch (every live update) re-renders in place, so nothing is reset; another issue starts collapsed.
   let toggled = $state<Record<string, boolean>>({});
-  const isOpen = (name: string, fallback: boolean): boolean => toggled[`${id}:${name}`] ?? fallback;
+  const isOpen = (name: string): boolean => sectionOpen(toggled, id, name);
   const setOpen = (name: string, open: boolean): void => {
     toggled[`${id}:${name}`] = open;
   };
@@ -214,18 +214,18 @@
         {/if}
 
         {#if caps.length > 0}
-          <Section name="captures" title="Captures" count={caps.length} bind:open={() => isOpen("captures", true), (v) => setOpen("captures", v)}>
+          <Section name="captures" title="Captures" count={caps.length} bind:open={() => isOpen("captures"), (v) => setOpen("captures", v)}>
             <CaptureStrip captures={caps.map((l) => l.url)} notes={caps.map((l) => l.note)} />
           </Section>
         {/if}
 
         {#if detail.status === "closed" && detail.close_reason}
-          <Section name="resolution" title="Resolution" bind:open={() => isOpen("resolution", true), (v) => setOpen("resolution", v)}>
+          <Section name="resolution" title="Resolution" bind:open={() => isOpen("resolution"), (v) => setOpen("resolution", v)}>
             <p class="resolution"><InlineText src={detail.close_reason} /></p>
           </Section>
         {/if}
 
-        <Section name="description" title="Description" bind:open={() => isOpen("description", true), (v) => setOpen("description", v)}>
+        <Section name="description" title="Description" bind:open={() => isOpen("description"), (v) => setOpen("description", v)}>
           {#snippet actions()}
             {#if !readOnly && !descEditing}
               <button
@@ -247,36 +247,36 @@
         </Section>
 
         {#if detail.acceptance_criteria?.trim()}
-          <Section name="acceptance" title="Acceptance" bind:open={() => isOpen("acceptance", true), (v) => setOpen("acceptance", v)}>
+          <Section name="acceptance" title="Acceptance" bind:open={() => isOpen("acceptance"), (v) => setOpen("acceptance", v)}>
             <Markdown src={detail.acceptance_criteria} />
           </Section>
         {/if}
 
         {#if relationshipCount(detail) > 0}
-          <Relationships {detail} bind:open={() => isOpen("relationships", true), (v) => setOpen("relationships", v)} />
+          <Relationships {detail} bind:open={() => isOpen("relationships"), (v) => setOpen("relationships", v)} />
         {/if}
 
         {#if detail.design?.trim()}
           <Section
             name="design"
             title="Design"
-            bind:open={() => isOpen("design", designOpenByDefault(detail.design)), (v) => setOpen("design", v)}
+            bind:open={() => isOpen("design"), (v) => setOpen("design", v)}
           >
             <Markdown src={detail.design} />
           </Section>
         {/if}
 
         {#if detail.notes?.trim()}
-          <Section name="notes" title="Notes" bind:open={() => isOpen("notes", true), (v) => setOpen("notes", v)}>
+          <Section name="notes" title="Notes" bind:open={() => isOpen("notes"), (v) => setOpen("notes", v)}>
             <Markdown src={detail.notes} />
           </Section>
         {/if}
 
         {#if detail.comments.length > 0}
-          <Activity {detail} {now} bind:open={() => isOpen("activity", true), (v) => setOpen("activity", v)} />
+          <Activity {detail} {now} bind:open={() => isOpen("activity"), (v) => setOpen("activity", v)} />
         {/if}
 
-        <History {detail} {now} bind:open={() => isOpen("history", false), (v) => setOpen("history", v)} />
+        <History {detail} {now} bind:open={() => isOpen("history"), (v) => setOpen("history", v)} />
       </div>
     </div>
   {:else if feed.status === "missing"}

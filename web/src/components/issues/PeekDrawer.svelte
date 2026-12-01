@@ -10,6 +10,7 @@
   import IdLink from "../IdLink.svelte";
   import type { ListItem } from "../../lib/api/types";
   import { answerKey, noteKey, optionKey, type IssueActions } from "../../lib/issues/actions.svelte";
+  import { sectionOpen } from "../../lib/issues/detail";
   import { labelClass } from "../../lib/issues/label-color";
   import { awaitsSignoff, canAnswer, displayStatus } from "../../lib/issues/model";
   import { callView, childProgress, signoffLabel, signoffTone, topReasons, type PeekSection } from "../../lib/issues/peek";
@@ -159,10 +160,10 @@
   const progress = $derived(childProgress(detail?.children ?? []));
   const reasons = $derived(topReasons(detail?.triage));
 
-  // The description, activity and history sections: open by default, and what the user opened or
+  // The description, activity and history sections start collapsed, and what the user opened or
   // closed is kept per issue and section, so a refetch (every live update) re-renders in place.
   let toggled = $state<Record<string, boolean>>({});
-  const isOpen = (name: string): boolean => toggled[`${id}:${name}`] ?? true;
+  const isOpen = (name: string): boolean => sectionOpen(toggled, id, name);
   const setOpen = (name: string, open: boolean): void => {
     toggled[`${id}:${name}`] = open;
   };

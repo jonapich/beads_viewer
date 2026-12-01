@@ -8,7 +8,7 @@ import {
   commentSummary,
   commitHref,
   defaultCommentOpen,
-  designOpenByDefault,
+  sectionOpen,
   historyEvents,
   humanKey,
   isNothing,
@@ -70,13 +70,19 @@ describe("relTime", () => {
   });
 });
 
-describe("designOpenByDefault", () => {
-  it("is open up to 40 lines and collapsed beyond", () => {
-    const lines = (n: number) => Array.from({ length: n }, (_, i) => `l${i}`).join("\n");
-    expect(designOpenByDefault(undefined)).toBe(true);
-    expect(designOpenByDefault("")).toBe(true);
-    expect(designOpenByDefault(lines(40))).toBe(true);
-    expect(designOpenByDefault(lines(41))).toBe(false);
+describe("sectionOpen", () => {
+  it("starts every section collapsed, whatever its name", () => {
+    for (const name of ["captures", "resolution", "description", "acceptance", "relationships", "design", "notes", "activity", "history"]) {
+      expect(sectionOpen({}, "bd-1", name), name).toBe(false);
+    }
+  });
+
+  it("keeps what the user toggled, per issue and section", () => {
+    const toggled = { "bd-1:description": true, "bd-1:history": false };
+    expect(sectionOpen(toggled, "bd-1", "description")).toBe(true);
+    expect(sectionOpen(toggled, "bd-1", "history")).toBe(false);
+    expect(sectionOpen(toggled, "bd-1", "notes")).toBe(false);
+    expect(sectionOpen(toggled, "bd-2", "description")).toBe(false);
   });
 });
 
