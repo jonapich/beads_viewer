@@ -221,6 +221,8 @@ export interface ListItem {
   signoff?: string;
   /** With signoff "handed_off": the follow-up bead the dispute waits on (an approval of it approves this one). */
   signoff_resolved_by?: string;
+  /** The link kind (mock, capture, build, ...) a question bead waits on the agent for; absent when it waits on nothing. */
+  wait_on?: string;
 }
 
 /**

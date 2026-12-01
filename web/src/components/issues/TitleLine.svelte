@@ -1,26 +1,23 @@
 <script lang="ts">
   import type { ListItem } from "../../lib/api/types";
-  import { deferPillOf } from "../../lib/issues/deferred";
   import { highlight } from "../../lib/issues/highlight";
   import type { IssueIndex } from "../../lib/issues/model";
   import { percent } from "../../lib/issues/present";
-  import DeferredPill from "./DeferredPill.svelte";
-  import type { EdgeKind, IssueRow } from "../../lib/issues/tree";
+  import { isReady } from "../../lib/issues/rowinfo";
+  import type { IssueRow } from "../../lib/issues/tree";
 
   interface Props {
     item: ListItem;
     index: IssueIndex;
-    /** Tree rows only: the placement, for the collapsed count and the "Blocked by" tag. */
+    /** Tree rows only: the placement, for the collapsed count. */
     row?: IssueRow;
     muted?: boolean;
-    /** The page's refresh time, for the "deferred" pill's date. */
-    now?: number;
     /** The search text to mark in the title. */
     query?: string;
     onpeek: (id: string) => void;
   }
 
-  let { item, index, row, muted = false, now = Date.now(), query = "", onpeek }: Props = $props();
+  let { item, index, row, muted = false, query = "", onpeek }: Props = $props();
 
   const segments = $derived(highlight(item.title, query));
 
@@ -28,28 +25,17 @@
   const kids = $derived(epic ? (index.childrenByParent.get(item.id)?.length ?? 0) : 0);
   const done = $derived(index.closedChildren.get(item.id) ?? 0);
   const pct = $derived(percent(done, kids));
-  const ready = $derived(item.ready && item.status === "open" && !epic);
-  const deferred = $derived(deferPillOf(item, now));
-  // Under its blocker the placement already says "blocked", so the tag is for the other rows.
-  const lastEdge = $derived<EdgeKind>(row?.edges[row.edges.length - 1] ?? "child");
-  const showBlocked = $derived(item.blocked && item.blocked_by.length > 0 && lastEdge === "child");
+  // A ready bead has no tag: its title is underlined in green.
+  const ready = $derived(isReady(item));
   const collapsed = $derived(!!row && row.hasKids && !row.expanded);
 </script>
 
 <span class="c-title">
   <span class="t-line">
-    {#if ready}<span class="tag ready">Ready</span>{/if}
-    <button type="button" class="t-btn" class:muted class:epic onclick={() => onpeek(item.id)}>{#each segments as s, i (i)}{#if s.m}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}</button>
-    {#if item.issue_type !== "task"}
-      <span class="tag type" class:bug={item.issue_type === "bug"}>{item.issue_type}</span>
-    {/if}
+    <button type="button" class="t-btn" class:muted class:epic class:rdy={ready} onclick={() => onpeek(item.id)}>{#each segments as s, i (i)}{#if s.m}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}</button>
     {#if epic && kids > 0}
       <span class="pn">{done}/{kids}</span>
       <span class="prog" title="{done} of {kids} children closed"><i class="pct-{pct}"></i></span>
-    {/if}
-    {#if deferred}<DeferredPill text={deferred} />{/if}
-    {#if showBlocked}
-      <span class="tag blk" title="Blocked by {item.blocked_by.join(', ')}">Blocked by {item.blocked_by.length}</span>
     {/if}
     {#if row && collapsed}
       {#if row.descCount > 0}<span class="cnt">({row.descCount})</span>{/if}
@@ -100,27 +86,12 @@
   .t-btn.epic {
     font-weight: 600;
   }
-  .tag {
-    font-size: var(--text-xs);
-    line-height: 16px;
-    padding: 0 6px;
-    border-radius: var(--radius-sm);
-    white-space: nowrap;
-  }
-  .tag.ready {
-    background: var(--success-subtle);
-    color: var(--success);
-  }
-  .tag.blk {
-    background: var(--danger-subtle);
-    color: var(--danger);
-  }
-  .tag.type {
-    padding: 0;
-    color: var(--text-muted);
-  }
-  .tag.type.bug {
-    color: var(--danger);
+  /* Ready: the title keeps its colour and gets a green underline. */
+  .t-btn.rdy {
+    text-decoration: underline;
+    text-decoration-color: var(--success);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
   }
   .cnt {
     font-size: var(--text-xs);

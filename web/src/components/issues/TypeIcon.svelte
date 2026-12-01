@@ -1,14 +1,17 @@
 <script lang="ts">
-  /** The issue type as a small line icon, coloured by the --type-* tokens through [data-type]. */
-  let { type }: { type: string } = $props();
+  /**
+   * The issue type as a small line icon, coloured by the --type-* tokens through [data-type]. The types
+   * without a hue (spike, story, ...) stay muted; an unknown or custom type draws the diamond.
+   */
+  let { type, size = 16 }: { type: string; size?: number } = $props();
 </script>
 
 <svg
   class="ticon"
   data-type={type}
   viewBox="0 0 16 16"
-  width="16"
-  height="16"
+  width={size}
+  height={size}
   fill="none"
   stroke="currentColor"
   stroke-width="1.5"
@@ -30,8 +33,29 @@
   {:else if type === "chore"}
     <circle cx="8" cy="8" r="2.4" />
     <path d="M8 1.5v2.3M8 12.2v2.3M1.5 8h2.3M12.2 8h2.3M3.4 3.4l1.6 1.6M11 11l1.6 1.6M12.6 3.4L11 5M5 11l-1.6 1.6" />
+  {:else if type === "decision"}
+    <path d="M5.4 6.1C5.4 4.4 6.5 3 8.1 3s2.7 1.1 2.7 2.6c0 2.2-2.7 2.4-2.7 4.6M8.1 13v.1" />
+  {:else if type === "spike"}
+    <circle cx="6.8" cy="6.8" r="4.3" />
+    <path d="M10 10l4.2 4.2" />
+  {:else if type === "story"}
+    <circle cx="8" cy="5.2" r="2.7" />
+    <path d="M2.8 14.2c0-3 2.3-4.8 5.2-4.8s5.2 1.8 5.2 4.8z" />
+  {:else if type === "milestone"}
+    <path d="M3.5 14.5V2M3.5 2.5h8.5l-2 3 2 3H3.5" />
+  {:else if type === "message"}
+    <path d="M2.5 3h11v7.5H7.2L4.5 13v-2.5h-2z" />
+  {:else if type === "gate"}
+    <path d="M4.5 2h7M4.5 14h7M5.5 2v1.5L8 8l-2.5 4.5V14M10.5 2v1.5L8 8l2.5 4.5V14" />
+  {:else if type === "molecule"}
+    <circle cx="8" cy="4" r="1.8" />
+    <circle cx="3.8" cy="11.8" r="1.8" />
+    <circle cx="12.2" cy="11.8" r="1.8" />
+    <path d="M7.1 5.6l-2.4 4.6M8.9 5.6l2.4 4.6M5.6 11.8h4.8" />
+  {:else if type === "event"}
+    <path d="M1.5 8h3l1.5-4 3 8 1.5-4h4" />
   {:else}
-    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 2.2L13.8 8 8 13.8 2.2 8z" />
   {/if}
 </svg>
 
@@ -54,5 +78,8 @@
   }
   .ticon[data-type="chore"] {
     color: var(--type-chore);
+  }
+  .ticon[data-type="decision"] {
+    color: var(--type-decision);
   }
 </style>

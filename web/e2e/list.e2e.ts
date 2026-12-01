@@ -157,4 +157,21 @@ test.describe("issue list", () => {
     await expect(page).toHaveURL(new RegExp(`/issues/${ids.bug}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tax rounding off by a cent");
   });
+
+  test("a row shows its id without the project prefix, and its type icon copies the full id", async ({ page, context, rw, tracker: { ids } }) => {
+    const r = row(page, ids.bug);
+    await expect(r.locator(".c-id")).toHaveText(ids.bug.replace(/^e2e-/, ""));
+    await expect(r.locator(".c-id")).toHaveAttribute("title", ids.bug);
+    // No type word after the title, and no hover tooltip on the type icon.
+    await expect(r.locator(".t-line")).not.toContainText(/\bbug\b/i);
+    await expect(r.locator("[data-type-slot]")).not.toHaveAttribute("title", /.*/);
+
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: rw.base });
+    await r.locator("[data-type-slot]").click();
+    await expect(r.locator("[data-type-slot] .pop")).toHaveText(`Copied ${ids.bug}`);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(ids.bug);
+    // The click is the icon's own: the row's peek drawer stays closed and the list stays put.
+    await expect(page.getByRole("complementary", { name: "Issue details" })).toBeHidden();
+    await expect(r.locator("[data-type-slot] .pop")).toBeHidden();
+  });
 });

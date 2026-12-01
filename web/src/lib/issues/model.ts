@@ -1,4 +1,5 @@
 import type { IssuesResponse, ListItem, ListTree } from "../api/types";
+import { localPrefix } from "./ids";
 
 export interface Facets {
   types: Map<string, number>;
@@ -15,6 +16,8 @@ export interface IssueIndex {
   /** parent_id -> number of its children with status closed. */
   closedChildren: Map<string, number>;
   facets: Facets;
+  /** The project prefix most ids share ("beads"), "" when there is none: rows show ids without it (lib/issues/ids). */
+  prefix: string;
 }
 
 function bump(m: Map<string, number>, k: string): void {
@@ -41,7 +44,7 @@ export function buildIndex(resp: IssuesResponse): IssueIndex {
   }
 
   const tree: ListTree = resp.tree ?? { roots: resp.items.map((i) => i.id), children: {} };
-  return { items: resp.items, byId, tree, childrenByParent, closedChildren, facets };
+  return { items: resp.items, byId, tree, childrenByParent, closedChildren, facets, prefix: localPrefix(byId.keys()) };
 }
 
 /** Shown status: bd's glyph set (what `bd list` prints). */

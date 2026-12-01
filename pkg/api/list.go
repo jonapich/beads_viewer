@@ -96,6 +96,11 @@ func buildListIndex(snap *snapshot.Snapshot) *listIndex {
 		if item.Signoff == agentdesk.SignoffHandedOff {
 			item.SignoffResolvedBy = agentdesk.SignoffResolvedBy(issue)
 		}
+		if !closedLike(issue.Status) {
+			if w := agentdesk.WaitOf(issue); w != nil {
+				item.WaitOn = w.On
+			}
+		}
 		if score, ok := snap.TriageScores[issue.ID]; ok {
 			item.TriageScore = &score
 		}

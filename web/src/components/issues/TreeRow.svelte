@@ -1,15 +1,16 @@
 <script lang="ts">
   import type { ListItem } from "../../lib/api/types";
-  import { awaitsSignoff, canAnswer, displayStatus, type IssueIndex } from "../../lib/issues/model";
+  import { awaitsSignoff, canAnswer, type IssueIndex } from "../../lib/issues/model";
+  import { shortId } from "../../lib/issues/ids";
   import { ago } from "../../lib/issues/present";
   import type { PeekSection } from "../../lib/issues/peek";
   import type { IssueRow } from "../../lib/issues/tree";
-  import DisputedBadge from "./DisputedBadge.svelte";
   import LabelChips from "./LabelChips.svelte";
   import PriorityPill from "./PriorityPill.svelte";
   import RowMenuButton from "./RowMenuButton.svelte";
-  import StatusGlyph from "./StatusGlyph.svelte";
+  import RowInfo from "./RowInfo.svelte";
   import TitleLine from "./TitleLine.svelte";
+  import TypeSlot from "./TypeSlot.svelte";
 
   interface Props {
     row: IssueRow;
@@ -41,7 +42,6 @@
   /** Narrow rows indent 12px per level and stop at depth 4; deeper rows show "+n" instead. */
   const visualDepth = $derived(Math.min(row.depth, 4));
 
-  const status = $derived(displayStatus(item, now));
   const edge = $derived(row.edges[row.edges.length - 1]);
   const attention = $derived(awaitsSignoff(item) ? "Sign off" : canAnswer(item) ? "Answer" : null);
 </script>
@@ -77,14 +77,14 @@
     {:else}
       <span class="caret-sp"></span>
     {/if}
-    <StatusGlyph {status} />
+    <TypeSlot {item} />
     {#if narrow && row.depth > 4}<span class="deep" title="Nesting level {row.depth + 1}">+{row.depth - 4}</span>{/if}
-    <TitleLine {item} {index} {row} muted={item.status === "closed"} {query} {now} {onpeek} />
+    <TitleLine {item} {index} {row} muted={item.status === "closed"} {query} {onpeek} />
   </div>
   <div class="rl2">
-    <span class="c-id" title={item.id}>{item.id}</span>
+    <span class="c-id" title={item.id}>{shortId(item.id, index.prefix)}</span>
     <PriorityPill priority={item.priority} {busy} expanded={popKind === "prio"} disabled={!writes} onpick={(el) => onprio(item.id, el)} />
-    <DisputedBadge {item} />
+    <RowInfo {item} {row} {now} prefix={index.prefix} />
     {#if attention}
       <button type="button" class="att" data-kind={attention === "Sign off" ? "sign" : "answer"} onclick={() => onpeek(item.id, attention === "Sign off" ? "signoff" : "answer")}>{attention}</button>
     {/if}
@@ -181,8 +181,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Left to right: indent/connector (1), caret (2), status glyph (3), id (4), priority (5), title
-     with its info tags (6), disputed badge (7), Answer / Sign off (8), labels (9), age (10), "..." (11). */
+  /* Left to right: indent/connector (1), caret (2), type icon or closed check (3), id (4), priority (5), title
+     with its epic progress (6), info tags (7), Answer / Sign off (8), labels (9), age (10), "..." (11). */
   .row :global(.pp) {
     order: 5;
   }
@@ -229,7 +229,7 @@
   }
 
   /* Narrow lists (the scroller is under 560px, see lib/issues/rows.ts): a fixed-height two-line
-     row. Line 1: caret, glyph, one-line title. Line 2: id, priority, attention chip. */
+     row. Line 1: caret, type icon, one-line title. Line 2: id, priority, attention chip. */
   .row.narrow {
     display: block;
     padding: 4px 8px 0;
@@ -263,19 +263,19 @@
     height: 20px;
     margin-left: auto;
   }
-  /* Line 2 starts under the title: indent gap 6 + caret 24 + gap 6 + glyph 16 + gap 6, plus 12 per level. */
+  /* Line 2 starts under the title: indent gap 6 + caret 24 + gap 6 + type slot 22 + gap 6, plus 12 per level. */
   .row.narrow[data-depth="0"] .rl2 {
-    padding-left: 58px;
+    padding-left: 64px;
   }
   .row.narrow[data-depth="1"] .rl2 {
-    padding-left: 70px;
+    padding-left: 76px;
   }
   .row.narrow[data-depth="2"] .rl2 {
-    padding-left: 82px;
+    padding-left: 88px;
   }
   .row.narrow[data-depth="3"] .rl2 {
-    padding-left: 94px;
+    padding-left: 100px;
   }
   .row.narrow[data-depth="4"] .rl2 {
-    padding-left: 106px;
+    padding-left: 112px;
   }</style>

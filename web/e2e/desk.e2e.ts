@@ -635,7 +635,7 @@ test.describe("agent desk", () => {
 
     // Other lists show the pill too: the Issues list marks the bead as deferred.
     await page.goto(`${rw.base}/issues`);
-    await expect(row(page, ids.deskDeferred).locator("[data-deferred]")).toContainText(/^deferred · /);
+    await expect(row(page, ids.deskDeferred).locator("[data-deferred]")).toHaveText(/^until [A-Z][a-z]{2} \d{1,2}/); // the info tag: a snowflake, then the date
     expect(writes).toEqual([]);
   });
 

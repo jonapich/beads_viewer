@@ -39,6 +39,9 @@
   --type-bug: #cf222e;
   --type-task: #7d6b00;
   --type-chore: #0a7b83;
+  --type-decision: #bf3989;
+  /* "Waiting" tag of an issue row (a bead waiting on a link: mock, capture, build). */
+  --wait: #8250df;
   --kind-user: #bf3989;
   --kind-brief: #0b5cd5;
   --kind-advice: #0a7b83;
@@ -104,6 +107,8 @@
   --type-bug: #f85149;
   --type-task: #e3d26f;
   --type-chore: #39c5cf;
+  --type-decision: #db61a2;
+  --wait: #b392f0;
   --kind-user: #db61a2;
   --kind-brief: #4c8dff;
   --kind-advice: #39c5cf;

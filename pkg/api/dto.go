@@ -169,6 +169,9 @@ type ListItem struct {
 	Signoff string `json:"signoff,omitempty"`
 	// SignoffResolvedBy is the follow-up bead a handed_off sign-off waits on.
 	SignoffResolvedBy string `json:"signoff_resolved_by,omitempty"`
+	// WaitOn is the link kind (mock, capture, build, ...) an open question bead
+	// waits on the agent for (metadata wait); empty when it waits on nothing.
+	WaitOn string `json:"wait_on,omitempty"`
 }
 
 // ListTree is the list's tree as adjacency, so the payload stays O(items+edges).

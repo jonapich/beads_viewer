@@ -31,6 +31,15 @@ export function deferPillOf(item: Pick<ListItem, "status" | "defer_until">, now:
   return item.status === "deferred" || deferredNow(item, now) ? deferPillText(item.defer_until, now) : null;
 }
 
+/**
+ * What the info tag of a row shows for a deferred bead: the date it comes back ("Dec 6"), "" when it has
+ * none ahead (deferred until undeferred), null when the bead is not deferred.
+ */
+export function deferDateOf(item: Pick<ListItem, "status" | "defer_until">, now: number): string | null {
+  if (deferPillOf(item, now) === null) return null;
+  return item.defer_until && deferredNow(item, now) ? deferDate(item.defer_until, now) : "";
+}
+
 /** The reason recorded with a bead's deferral (its defer_reason metadata), or "". */
 export function deferReasonOf(d: Pick<IssueDetail, "metadata">): string {
   const r = d.metadata?.["defer_reason"];

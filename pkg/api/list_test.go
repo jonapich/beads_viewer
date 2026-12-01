@@ -490,3 +490,20 @@ func TestListItemHandedOffSignoff(t *testing.T) {
 		t.Error("an issue outside the sign-off flow carries no resolver")
 	}
 }
+
+// An open bead with a recorded wait lists the link kind it waits on; a closed one and one without a wait do not.
+func TestListItemWaitOn(t *testing.T) {
+	issues := []model.Issue{
+		{ID: "w", Status: model.StatusOpen, Metadata: json.RawMessage(`{"wait":"mock","wait_note":"colour options"}`)},
+		{ID: "done", Status: model.StatusClosed, Metadata: json.RawMessage(`{"wait":"build"}`)},
+		{ID: "plain", Status: model.StatusOpen},
+	}
+	idx := buildListIndex(&snapshot.Snapshot{ViewIssues: issues, Issues: issues})
+	got := map[string]string{}
+	for _, it := range idx.items {
+		got[it.ID] = it.WaitOn
+	}
+	if got["w"] != "mock" || got["done"] != "" || got["plain"] != "" {
+		t.Errorf("wait_on = %v", got)
+	}
+}
