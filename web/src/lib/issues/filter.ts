@@ -19,14 +19,7 @@ export interface ListFilters {
   notPriority?: number[];
   notType?: string[];
   notLabel?: string[];
-  /**
-   * "Without epic". Shows only non-epic issues that have no epic among their ancestors.
-   * Absent (never `false`) when off, so a default filter set stays the four plain facets.
-   */
-  noEpic?: boolean;
 }
-
-export type Mode = "tree" | "flat";
 
 export function defaultFilters(): ListFilters {
   return { state: "active", priority: [], type: [], label: [] };
@@ -40,32 +33,8 @@ export function isDefaultFilters(f: ListFilters): boolean {
     f.label.length === 0 &&
     !f.notPriority?.length &&
     !f.notType?.length &&
-    !f.notLabel?.length &&
-    !f.noEpic
+    !f.notLabel?.length
   );
-}
-
-/**
- * True when the issue sits under an epic: some ancestor (parent, grandparent, ...)
- * has issue_type "epic". `parent_id` names the first parent-child target that is in
- * the list, so an unresolved parent ends the walk. A cycle ends it too.
- */
-export function hasEpicAncestor(item: ListItem, byId: ReadonlyMap<string, ListItem>): boolean {
-  const seen = new Set<string>([item.id]);
-  let pid = item.parent_id;
-  while (pid && !seen.has(pid)) {
-    seen.add(pid);
-    const parent = byId.get(pid);
-    if (!parent) return false;
-    if (parent.issue_type === "epic") return true;
-    pid = parent.parent_id;
-  }
-  return false;
-}
-
-/** The "Without epic" test: not an epic itself and not under one. */
-export function isOutsideEpics(item: ListItem, byId: ReadonlyMap<string, ListItem>): boolean {
-  return item.issue_type !== "epic" && !hasEpicAncestor(item, byId);
 }
 
 export function isStateFilter(v: unknown): v is StateFilter {
@@ -96,17 +65,11 @@ export function stateMatches(item: ListItem, s: StateFilter, sticky?: ReadonlySe
 
 /**
  * Facets AND across chips; within one chip the included values are OR (a label chip with two labels matches either).
- * An excluded value hides the issue whatever the includes say. `byId` is needed by "Without epic"
- * for the ancestor walk; without it the walk sees no parents.
+ * An excluded value hides the issue whatever the includes say. The list applies this to its top-level
+ * rows only; the children of an open row are shown whatever the filters say.
  */
-export function passesFilters(
-  item: ListItem,
-  f: ListFilters,
-  sticky?: ReadonlySet<string>,
-  byId: ReadonlyMap<string, ListItem> = new Map(),
-): boolean {
+export function passesFilters(item: ListItem, f: ListFilters, sticky?: ReadonlySet<string>): boolean {
   if (!stateMatches(item, f.state, sticky)) return false;
-  if (f.noEpic && !isOutsideEpics(item, byId)) return false;
   if (f.priority.length > 0 && !f.priority.includes(item.priority)) return false;
   if (f.type.length > 0 && !f.type.includes(item.issue_type)) return false;
   if (f.label.length > 0 && !item.labels.some((l) => f.label.includes(l))) return false;
@@ -116,21 +79,28 @@ export function passesFilters(
   return true;
 }
 
-/** True when a query or any non-default filter is set: the list then shows flat results. */
+/**
+ * The top-level rows the list shows: the roots that pass the filters and, with a search, are among
+ * its `hits` (pass null for no search). Only the roots are judged: the list shows everything under
+ * an open row whatever the filters and the search say.
+ */
+export function matchingRoots(
+  roots: readonly string[],
+  byId: ReadonlyMap<string, ListItem>,
+  f: ListFilters,
+  sticky: ReadonlySet<string> | undefined,
+  hits: { has(id: string): boolean } | null,
+): Set<string> {
+  const out = new Set<string>();
+  for (const id of roots) {
+    const item = byId.get(id);
+    if (item && passesFilters(item, f, sticky) && (hits === null || hits.has(id))) out.add(id);
+  }
+  return out;
+}
+
+/** True when a query or any non-default filter is set. */
 export function isTriggered(query: string, f: ListFilters): boolean {
   return query.trim() !== "" || !isDefaultFilters(f);
 }
 
-/** The mode in effect: the explicit pick, else flat while triggered, else tree. */
-export function resolveMode(pick: Mode | null, triggered: boolean): Mode {
-  return pick ?? (triggered ? "flat" : "tree");
-}
-
-/**
- * Keeps the explicit Tree/Flat pick in step with the trigger. A forced "tree"
- * only means something while a query or filter would otherwise switch to flat,
- * so it resets when the trigger clears. An explicit "flat" survives clearing.
- */
-export function nextModePick(pick: Mode | null, triggered: boolean): Mode | null {
-  return !triggered && pick === "tree" ? null : pick;
-}

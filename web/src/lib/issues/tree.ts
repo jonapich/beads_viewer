@@ -25,8 +25,6 @@ export interface IssueRow {
   viaId: string | null;
   hasKids: boolean;
   expanded: boolean;
-  /** Shown only because a descendant matches. */
-  context: boolean;
   /** Rows this subtree renders when fully expanded, duplicates included. */
   descCount: number;
   /** A descendant is blocked ("danger") or waits on a decision ("warning"). */
@@ -51,7 +49,6 @@ export interface OrderedEdge {
 }
 
 export interface SubtreeInfo {
-  hasMatch: boolean;
   descCount: number;
   attention: Attention | null;
 }
@@ -125,59 +122,21 @@ function ownAttention(item: ListItem): Attention | null {
 }
 
 /**
- * Per-node facts for the tree, computed lazily and memoised: whether the node
- * or any descendant matches, how many rows its subtree would render, and the
- * attention flag of its descendants. Reachability is exact (a reverse walk from
- * the matches), so it is cycle-safe; the DFS for the counts treats an id that
- * is in progress as contributing nothing, so a cycle never counts twice. Cost
- * O(V+E) per (children, matches).
+ * Per-node facts for the tree, computed lazily and memoised: how many rows a node's subtree
+ * would render and the attention flag of its descendants. Every node of the placement counts: the
+ * filters decide which roots show, never what sits under them. The DFS treats an id that is in
+ * progress as contributing nothing, so a cycle never counts twice. Cost O(V+E) per `children`.
  *
- * `hasMatch` is exact. `descCount` and `attention` are approximate inside
- * cycles: they are memoised per id on first visit, so a node first visited while
- * a cycle-mate is in progress caches a count that leaves out that mate's subtree,
- * and a later placement can show a smaller "(n)". Visibility is unaffected.
- * Cycles are rare (the server promotes them to roots), so this is accepted; do
- * not "fix" the cycle expectations in tree.test.ts without redoing the memoisation.
+ * `descCount` and `attention` are approximate inside cycles: they are memoised per id on first
+ * visit, so a node first visited while a cycle-mate is in progress caches a count that leaves out
+ * that mate's subtree, and a later placement can show a smaller "(n)". Cycles are rare (the
+ * server promotes them to roots), so this is accepted; do not "fix" the cycle expectations in
+ * tree.test.ts without redoing the memoisation.
  */
 export function subtreeInfo(
   children: Record<string, TreeEdge[]>,
   byId: ReadonlyMap<string, ListItem>,
-  matches: ReadonlySet<string>,
 ): (id: string) => SubtreeInfo {
-  const parents = new Map<string, string[]>();
-  for (const [p, edges] of Object.entries(children)) {
-    for (const e of edges) {
-      const list = parents.get(e.id);
-      if (list) list.push(p);
-      else parents.set(e.id, [p]);
-    }
-  }
-  const has = new Set<string>();
-  const queue: string[] = [];
-  for (const id of matches) {
-    has.add(id);
-    queue.push(id);
-  }
-  for (let i = 0; i < queue.length; i++) {
-    for (const p of parents.get(queue[i] as string) ?? []) {
-      if (!has.has(p)) {
-        has.add(p);
-        queue.push(p);
-      }
-    }
-  }
-  // A handed-off source always shows under its follow-up whenever that is shown
-  // (a dimmed context row when the source itself does not match), and so does the
-  // source's own source down a chain: the pair stays readable under any filter.
-  for (let i = 0; i < queue.length; i++) {
-    for (const e of kidsOf(children, queue[i] as string)) {
-      if (e.kind === "resolves" && byId.has(e.id) && !has.has(e.id)) {
-        has.add(e.id);
-        queue.push(e.id);
-      }
-    }
-  }
-
   // The DFS runs on an explicit stack: a chain thousands deep must not overflow
   // the JS call stack. A frame is one node being counted.
   interface Frame {
@@ -205,7 +164,7 @@ export function subtreeInfo(
       if (f.next < f.edges.length) {
         const e = f.edges[f.next++] as TreeEdge;
         const kid = byId.get(e.id);
-        if (!kid || f.seen.has(e.id) || active.has(e.id) || !has.has(e.id)) continue;
+        if (!kid || f.seen.has(e.id) || active.has(e.id)) continue;
         f.seen.add(e.id);
         const sub = memo.get(e.id);
         if (sub) {
@@ -217,7 +176,7 @@ export function subtreeInfo(
         continue;
       }
       active.delete(f.id);
-      memo.set(f.id, { hasMatch: has.has(f.id), descCount: f.descCount, attention: f.attention });
+      memo.set(f.id, { descCount: f.descCount, attention: f.attention });
       stack.pop();
       const parent = stack[stack.length - 1];
       if (parent && f.via) {
@@ -232,21 +191,19 @@ export function subtreeInfo(
 }
 
 export interface TreeOrder {
-  roots(): string[];
   /** Resolved sources first, then child edges, then block edges, each sorted by the comparator; one entry per id. */
   kids(id: string): OrderedEdge[];
 }
 
 /**
- * Sorted roots and child lists for one (tree, comparator). Lists are built on
- * first use and cached, so toggling a node does not re-sort anything.
+ * Child lists sorted for one (placement, comparator). Lists are built on first use and cached, so
+ * toggling a node does not re-sort anything.
  */
 export function makeTreeOrder(
-  tree: ListTree,
+  children: Record<string, TreeEdge[]>,
   byId: ReadonlyMap<string, ListItem>,
   compare: (a: ListItem, b: ListItem) => number,
 ): TreeOrder {
-  let roots: string[] | null = null;
   const cache = new Map<string, OrderedEdge[]>();
   const pick = (edges: readonly TreeEdge[], kind: EdgeKind): OrderedEdge[] =>
     edges
@@ -255,18 +212,10 @@ export function makeTreeOrder(
       .sort(compare)
       .map((i) => ({ id: i.id, kind }));
   return {
-    roots() {
-      roots ??= tree.roots
-        .filter((id) => byId.has(id))
-        .map((id) => byId.get(id) as ListItem)
-        .sort(compare)
-        .map((i) => i.id);
-      return roots;
-    },
     kids(id) {
       let list = cache.get(id);
       if (!list) {
-        const edges = kidsOf(tree.children, id);
+        const edges = kidsOf(children, id);
         const seen = new Set<string>();
         list = [...pick(edges, "resolves"), ...pick(edges, "child"), ...pick(edges, "block")].filter((e) => !seen.has(e.id) && !!seen.add(e.id));
         cache.set(id, list);
@@ -276,11 +225,23 @@ export function makeTreeOrder(
   };
 }
 
+/** The ids of `roots` that are in the list, sorted: the top-level rows, in display order. */
+export function sortedRoots(
+  roots: readonly string[],
+  byId: ReadonlyMap<string, ListItem>,
+  compare: (a: ListItem, b: ListItem) => number,
+): string[] {
+  return roots
+    .flatMap((id) => byId.get(id) ?? [])
+    .sort(compare)
+    .map((i) => i.id);
+}
+
 export interface FlattenArgs {
-  roots: string[];
+  /** The top-level rows to show, in display order (see sortedRoots). The filters pick these. */
+  roots: readonly string[];
   children: Record<string, TreeEdge[]>;
   byId: ReadonlyMap<string, ListItem>;
-  matches: ReadonlySet<string>;
   isExpanded: (id: string) => boolean;
   compare: (a: ListItem, b: ListItem) => number;
   /** Stop after this many rows and report `truncated`. */
@@ -294,14 +255,13 @@ export interface FlattenArgs {
  * Walks the server's tree placement into display rows. The server already puts
  * every issue (a blocked one under each of its blockers, else under its
  * parent; a handed-off source under its follow-up); the client only sorts and
- * walks. An issue shows when it or a descendant matches, or when it is a
- * handed-off source of a shown issue; a non-matching one is a context row. An id that is
+ * walks. Only the given roots are filtered: everything under an open row shows. An id that is
  * already on the path becomes a cycle row, so any graph terminates.
  */
 export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boolean } {
   const maxRows = a.maxRows ?? DEFAULT_MAX_ROWS;
-  const order = a.order ?? makeTreeOrder({ roots: a.roots, children: a.children }, a.byId, a.compare);
-  const info = a.info ?? subtreeInfo(a.children, a.byId, a.matches);
+  const order = a.order ?? makeTreeOrder(a.children, a.byId, a.compare);
+  const info = a.info ?? subtreeInfo(a.children, a.byId);
   const rows: TreeRow[] = [];
   const onPath = new Set<string>();
   let truncated = false;
@@ -332,9 +292,8 @@ export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boole
   const enter = (id: string, depth: number, group: number, path: EdgePath | null, hash: PathHash, viaId: string | null): Frame | null => {
     if (truncated || !a.byId.has(id)) return null;
     const inf = info(id);
-    if (!inf.hasMatch) return null;
     onPath.add(id);
-    const kids = order.kids(id).filter((k) => onPath.has(k.id) || info(k.id).hasMatch);
+    const kids = order.kids(id);
     const hasKids = kids.length > 0;
     const expanded = hasKids && a.isExpanded(id);
     const edges = lazyEdges(path, depth);
@@ -350,7 +309,6 @@ export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boole
       viaId,
       hasKids,
       expanded,
-      context: !a.matches.has(id),
       descCount: inf.descCount,
       attention: inf.attention,
     });
@@ -361,7 +319,7 @@ export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boole
 
   // Each root shown starts the next group, so a group is a root and everything under it.
   let group = 0;
-  for (const id of order.roots()) {
+  for (const id of a.roots) {
     const shownBefore = rows.length;
     const first = enter(id, 0, group, null, extendHash(ROOT_HASH, id), null);
     if (first) stack.push(first);
@@ -407,63 +365,7 @@ export function resolverIds(tree: ListTree): Set<string> {
   return new Set(Object.keys(tree.children).filter((id) => kidsOf(tree.children, id).some((e) => edgeKindOf(e.kind) === "resolves")));
 }
 
-/** The roots that have children, plus every follow-up with a disputed source: what is open when nothing has been stored. */
-export function defaultExpanded(tree: ListTree): Set<string> {
-  const open = new Set(tree.roots.filter((id) => kidsOf(tree.children, id).length > 0));
-  for (const id of resolverIds(tree)) open.add(id);
-  return open;
-}
-
 /** Every node that has children, for Expand all. */
 export function idsWithKids(tree: ListTree): Set<string> {
   return new Set(Object.keys(tree.children).filter((id) => (tree.children[id]?.length ?? 0) > 0));
-}
-
-/**
- * The ancestors (outermost first) of the first row where `target` appears in
- * display order, or null when it is not visible in the tree. Expanding exactly
- * these makes that row render. Follows the same order, visibility and cycle
- * guard as flattenTree; subtrees already searched without success are skipped,
- * so it costs O(V+E).
- */
-export function findPath(order: TreeOrder, info: (id: string) => SubtreeInfo, target: string): string[] | null {
-  const onPath = new Set<string>();
-  const dead = new Set<string>();
-  const path: string[] = [];
-  // Iterative (explicit stack) so a very deep chain cannot overflow the call stack.
-  interface Frame {
-    id: string;
-    kids: OrderedEdge[];
-    next: number;
-  }
-  const open = (id: string): Frame => {
-    onPath.add(id);
-    path.push(id);
-    return { id, kids: order.kids(id), next: 0 };
-  };
-  const dfs = (start: string): boolean => {
-    if (start === target) return true;
-    if (dead.has(start) || onPath.has(start)) return false;
-    const stack: Frame[] = [open(start)];
-    while (stack.length > 0) {
-      const f = stack[stack.length - 1] as Frame;
-      if (f.next >= f.kids.length) {
-        onPath.delete(f.id);
-        path.pop();
-        dead.add(f.id);
-        stack.pop();
-        continue;
-      }
-      const k = f.kids[f.next++] as OrderedEdge;
-      if (onPath.has(k.id) || !info(k.id).hasMatch) continue;
-      if (k.id === target) return true;
-      if (dead.has(k.id)) continue;
-      stack.push(open(k.id));
-    }
-    return false;
-  };
-  for (const r of order.roots()) {
-    if (info(r).hasMatch && dfs(r)) return [...path];
-  }
-  return null;
 }

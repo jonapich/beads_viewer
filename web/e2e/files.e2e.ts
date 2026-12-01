@@ -122,7 +122,6 @@ test.describe("files in bead text", () => {
     await expect(page.locator(".pane").locator("a.thumb.tile")).toHaveCount(2);
 
     await page.goto(`${rw.base}/issues`);
-    await page.getByRole("button", { name: "Flat" }).click();
     await row(page, ids.captured).locator(".t-btn").click();
     const drawer = page.getByRole("complementary", { name: "Issue details" });
     await expect(drawer.locator("a.thumb.compact")).toHaveCount(2);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { defaultFilters, type ListFilters } from "./filter";
 import { fromQuery, onlyQueryDiffers, toQuery, type UrlState } from "./url";
 
-const base = (): UrlState => ({ query: "", filters: defaultFilters(), sortPick: null, modePick: null, peek: null });
+const base = (): UrlState => ({ query: "", filters: defaultFilters(), sortPick: null, peek: null });
 
 describe("toQuery", () => {
   it("omits defaults", () => {
@@ -15,24 +15,27 @@ describe("toQuery", () => {
       query: "sign off",
       filters: { state: "ready", priority: [1, 0], type: ["bug"], label: ["a,b", "c"] },
       sortPick: "triage",
-      modePick: "flat",
       peek: "bv-1",
     });
     expect(p.getAll("p")).toEqual(["0", "1"]);
     expect(p.getAll("label")).toEqual(["a,b", "c"]);
     expect(p.toString()).toBe(
-      "q=sign+off&state=ready&p=0&p=1&type=bug&label=a%2Cb&label=c&sort=triage&mode=flat&peek=bv-1",
+      "q=sign+off&state=ready&p=0&p=1&type=bug&label=a%2Cb&label=c&sort=triage&peek=bv-1",
     );
   });
 });
 
-describe("epic=none", () => {
-  it("is written and read back, and absent when off", () => {
-    const on: UrlState = { ...base(), filters: { ...defaultFilters(), noEpic: true } };
-    expect(toQuery(on).toString()).toBe("epic=none");
-    expect(fromQuery(new URLSearchParams("epic=none"))).toEqual(on);
-    expect(fromQuery(new URLSearchParams("epic=other")).filters.noEpic).toBeUndefined();
-    expect(toQuery(base()).has("epic")).toBe(false);
+describe("params of earlier versions", () => {
+  it("ignores mode=flat|tree and epic=none: an old link opens the default tree", () => {
+    for (const old of ["mode=flat", "mode=tree", "epic=none", "mode=flat&epic=none&state=all"]) {
+      const s = fromQuery(new URLSearchParams(old));
+      expect(s).toEqual({ ...base(), filters: { ...defaultFilters(), state: old.includes("state=all") ? "all" : "active" } });
+    }
+  });
+
+  it("never writes them", () => {
+    const qs = toQuery(fromQuery(new URLSearchParams("mode=flat&epic=none&type=bug")));
+    expect(qs.toString()).toBe("type=bug");
   });
 });
 
@@ -56,7 +59,7 @@ describe("excluded values", () => {
       { ...defaultFilters(), notType: ["epic", "chore"] },
       { ...defaultFilters(), notPriority: [0, 4] },
       { ...defaultFilters(), label: ["-dash", "\\slash", "plain"], notLabel: ["-other", "a,b"] },
-      { ...defaultFilters(), state: "all", priority: [1], notPriority: [2], type: ["bug"], notType: ["task"], noEpic: true },
+      { ...defaultFilters(), state: "all", priority: [1], notPriority: [2], type: ["bug"], notType: ["task"] },
     ];
     for (const filters of cases) {
       const s = withFilters(filters);
@@ -85,7 +88,7 @@ describe("fromQuery", () => {
       base(),
       { ...base(), query: "hello world", peek: "x-1" },
       { ...base(), filters: { state: "closed", priority: [0, 4], type: ["bug", "feature"], label: ["a&b", "x=y"] } },
-      { ...base(), sortPick: "relevance", modePick: "tree" },
+      { ...base(), sortPick: "relevance" },
       { ...base(), filters: { ...defaultFilters(), label: ["x"] } },
     ];
     for (const c of cases) expect(fromQuery(new URLSearchParams(toQuery(c).toString()))).toEqual(c);
@@ -93,13 +96,12 @@ describe("fromQuery", () => {
 
   it("drops unknown or invalid values silently", () => {
     const s = fromQuery(
-      new URLSearchParams("state=nope&p=9&p=x&p=2&p=2&type=&label=&sort=zzz&mode=sideways&peek=&unknown=1&assignee=ada"),
+      new URLSearchParams("state=nope&p=9&p=x&p=2&p=2&type=&label=&sort=zzz&peek=&unknown=1&assignee=ada"),
     );
     expect(s).toEqual({
       query: "",
       filters: { state: "active", priority: [2], type: [], label: [] },
       sortPick: null,
-      modePick: null,
       peek: null,
     });
   });

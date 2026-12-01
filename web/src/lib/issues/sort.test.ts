@@ -42,19 +42,17 @@ describe("comparator", () => {
 });
 
 describe("effectiveSort", () => {
-  it("uses relevance only in flat mode with a query", () => {
-    expect(effectiveSort(null, "flat", true)).toBe("relevance");
-    expect(effectiveSort(null, "flat", false)).toBe("default");
-    expect(effectiveSort(null, "tree", true)).toBe("default");
-    expect(effectiveSort("relevance", "flat", true)).toBe("relevance");
-    expect(effectiveSort("relevance", "tree", true)).toBe("default");
-    expect(effectiveSort("relevance", "flat", false)).toBe("default");
+  it("uses relevance only with a query", () => {
+    expect(effectiveSort(null, true)).toBe("relevance");
+    expect(effectiveSort(null, false)).toBe("default");
+    expect(effectiveSort("relevance", true)).toBe("relevance");
+    expect(effectiveSort("relevance", false)).toBe("default");
   });
 
   it("honours an explicit sort everywhere", () => {
-    expect(effectiveSort("triage", "flat", true)).toBe("triage");
-    expect(effectiveSort("default", "flat", true)).toBe("default");
-    expect(effectiveSort("updated", "tree", false)).toBe("updated");
+    expect(effectiveSort("triage", true)).toBe("triage");
+    expect(effectiveSort("default", true)).toBe("default");
+    expect(effectiveSort("updated", false)).toBe("updated");
   });
 
   it("validates keys", () => {

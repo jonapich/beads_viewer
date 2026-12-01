@@ -2,10 +2,10 @@
   import type { DisplayStatus } from "../../lib/issues/model";
   import { GLYPH, STATUS_NAME } from "../../lib/issues/present";
 
-  let { status, dim = false }: { status: DisplayStatus; dim?: boolean } = $props();
+  let { status }: { status: DisplayStatus } = $props();
 </script>
 
-<span class="sg" class:dim data-status={status} title={STATUS_NAME[status]}>{GLYPH[status]}</span>
+<span class="sg" data-status={status} title={STATUS_NAME[status]}>{GLYPH[status]}</span>
 
 <style>
   .sg {
@@ -15,9 +15,6 @@
     text-align: center;
     font-size: 13px;
     line-height: 1;
-  }
-  .sg.dim {
-    opacity: 0.7;
   }
   .sg[data-status="open"] {
     color: var(--text-muted);

@@ -19,7 +19,8 @@
     via: ListItem | undefined;
     now: number;
     selected: boolean;
-    flash: boolean;
+    /** The search text, to mark in the title. */
+    query: string;
     /** The list is narrower than the breakpoint: two-line rows (title, then id/chip/priority). */
     narrow: boolean;
     ontoggle: (id: string) => void;
@@ -35,7 +36,7 @@
     popKind: "prio" | "menu" | null;
   }
 
-  let { row, item, index, via, now, selected, flash, narrow, ontoggle, onpeek, writes, busy, onprio, onmenu, popKind }: Props = $props();
+  let { row, item, index, via, now, selected, query, narrow, ontoggle, onpeek, writes, busy, onprio, onmenu, popKind }: Props = $props();
 
   /** Narrow rows indent 12px per level and stop at depth 4; deeper rows show "+n" instead. */
   const visualDepth = $derived(Math.min(row.depth, 4));
@@ -48,10 +49,8 @@
 <div
   class="row"
   class:closed={item.status === "closed"}
-  class:ctx={row.context}
   class:alt={row.group % 2 === 1}
   class:sel={selected}
-  class:flash
   class:narrow
   class:busy
   data-depth={visualDepth}
@@ -78,12 +77,12 @@
     {:else}
       <span class="caret-sp"></span>
     {/if}
-    <StatusGlyph {status} dim={row.context} />
+    <StatusGlyph {status} />
     {#if narrow && row.depth > 4}<span class="deep" title="Nesting level {row.depth + 1}">+{row.depth - 4}</span>{/if}
-    <TitleLine {item} {index} {row} muted={item.status === "closed" || row.context} {now} {onpeek} />
+    <TitleLine {item} {index} {row} muted={item.status === "closed"} {query} {now} {onpeek} />
   </div>
   <div class="rl2">
-    <span class="c-id" class:dim={row.context} title={item.id}>{item.id}</span>
+    <span class="c-id" title={item.id}>{item.id}</span>
     <PriorityPill priority={item.priority} {busy} expanded={popKind === "prio"} disabled={!writes} onpick={(el) => onprio(item.id, el)} />
     <DisputedBadge {item} />
     {#if attention}
@@ -118,24 +117,6 @@
   .row.sel {
     background: var(--bg-selected);
     box-shadow: inset 2px 0 0 var(--accent);
-  }
-  .row.flash {
-    animation: flash 1.2s ease-out;
-  }
-  @keyframes flash {
-    0%,
-    70% {
-      background: var(--bg-selected);
-      box-shadow: inset 2px 0 0 var(--accent);
-    }
-    100% {
-      background: transparent;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .row.flash {
-      animation: none;
-    }
   }
   /* The two wrappers exist for the narrow layout; wide rows lay out as one flex line. */
   .rl1,
@@ -199,9 +180,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .c-id.dim {
-    opacity: 0.7;
   }
   /* Left to right: indent/connector (1), caret (2), status glyph (3), id (4), priority (5), title
      with its info tags (6), disputed badge (7), Answer / Sign off (8), labels (9), age (10), "..." (11). */

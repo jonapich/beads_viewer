@@ -1,16 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  defaultFilters,
-  hasEpicAncestor,
-  isDefaultFilters,
-  isTriggered,
-  nextModePick,
-  passesFilters,
-  resolveMode,
-  stateMatches,
-  type ListFilters,
-  type Mode,
-} from "./filter";
+import { defaultFilters, isDefaultFilters, isTriggered, matchingRoots, passesFilters, stateMatches, type ListFilters } from "./filter";
 import { mkItem } from "./test-helpers";
 
 describe("State filter", () => {
@@ -88,111 +77,62 @@ describe("excluded values", () => {
     expect(passesFilters(item, f({ label: ["x"], notLabel: ["y"] }))).toBe(false);
   });
 
-  it("makes the set non-default and triggers the flat list; an empty list is still default", () => {
+  it("makes the set non-default and triggers the filters; an empty list is still default", () => {
     expect(isDefaultFilters(f({ notType: ["epic"] }))).toBe(false);
     expect(isTriggered("", f({ notLabel: ["x"] }))).toBe(true);
     expect(isDefaultFilters(f({ notType: [], notLabel: [], notPriority: [] }))).toBe(true);
   });
 });
 
-describe("Without epic", () => {
-  const byIdOf = (...items: ReturnType<typeof mkItem>[]) => new Map(items.map((i) => [i.id, i]));
-  const none: ListFilters = { ...defaultFilters(), noEpic: true };
+describe("matchingRoots", () => {
+  const items = [
+    mkItem("epic", { issue_type: "epic" }),
+    mkItem("feat", { issue_type: "feature" }),
+    mkItem("task", { issue_type: "task", priority: 0 }),
+    mkItem("child", { issue_type: "task", parent_id: "epic" }),
+    mkItem("done", { status: "closed" }),
+  ];
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const roots = ["epic", "feat", "task", "done"]; // "child" is under the epic, so it is never a top-level row
+  const ids = (f: ListFilters, hits: { has(id: string): boolean } | null = null, sticky?: ReadonlySet<string>) => [...matchingRoots(roots, byId, f, sticky, hits)];
 
-  const epic = mkItem("e", { issue_type: "epic" });
-  const child = mkItem("c", { parent_id: "e" });
-  const grandchild = mkItem("g", { parent_id: "c" });
-  const orphan = mkItem("o");
-  const taskParent = mkItem("tp");
-  const taskUnderTask = mkItem("tt", { parent_id: "tp" });
-  const byId = byIdOf(epic, child, grandchild, orphan, taskParent, taskUnderTask);
-  const shown = (i: ReturnType<typeof mkItem>) => passesFilters(i, none, undefined, byId);
-
-  it("is off by default and does not make the default set non-default", () => {
-    expect(isDefaultFilters(defaultFilters())).toBe(true);
-    expect(isDefaultFilters(none)).toBe(false);
-    expect(passesFilters(child, defaultFilters(), undefined, byId)).toBe(true);
+  it("shows the top-level rows, epics included, under the default filters (closed ones aside)", () => {
+    expect(ids(defaultFilters())).toEqual(["epic", "feat", "task"]);
   });
 
-  it("hides a task directly under an epic", () => {
-    expect(hasEpicAncestor(child, byId)).toBe(true);
-    expect(shown(child)).toBe(false);
+  it("an included type picks top-level rows of that type only, whatever sits below them", () => {
+    expect(ids({ ...defaultFilters(), type: ["task"] })).toEqual(["task"]);
+    expect(ids({ ...defaultFilters(), type: ["feature"] })).toEqual(["feat"]);
   });
 
-  it("walks ancestors: a task under a task under an epic is in the epic", () => {
-    expect(hasEpicAncestor(grandchild, byId)).toBe(true);
-    expect(shown(grandchild)).toBe(false);
+  it("excluding the epic type leaves the top-level rows that are not epics", () => {
+    expect(ids({ ...defaultFilters(), notType: ["epic"] })).toEqual(["feat", "task"]);
   });
 
-  it("shows an orphan task, and a task whose ancestors are all non-epics", () => {
-    expect(shown(orphan)).toBe(true);
-    expect(shown(taskParent)).toBe(true);
-    expect(shown(taskUnderTask)).toBe(true);
+  it("never lets a matching child pull its parent in", () => {
+    expect(ids({ ...defaultFilters(), type: ["task"], priority: [2] })).toEqual([]);
   });
 
-  it("hides epics themselves, even a top-level one or one nested in another epic", () => {
-    expect(shown(epic)).toBe(false);
-    const outer = mkItem("outer", { issue_type: "epic" });
-    const inner = mkItem("inner", { issue_type: "epic", parent_id: "outer" });
-    expect(passesFilters(outer, none, undefined, byIdOf(outer, inner))).toBe(false);
-    expect(passesFilters(inner, none, undefined, byIdOf(outer, inner))).toBe(false);
+  it("ignores ids that are not in the list, and keeps a sticky closed row under Active", () => {
+    expect(matchingRoots(["gone", "task"], byId, defaultFilters(), undefined, null)).toEqual(new Set(["task"]));
+    expect(ids(defaultFilters(), null, new Set(["done"]))).toEqual(["epic", "feat", "task", "done"]);
   });
 
-  it("survives a parent cycle and an unresolved parent", () => {
-    const a = mkItem("a", { parent_id: "b" });
-    const b = mkItem("b", { parent_id: "a" });
-    expect(hasEpicAncestor(a, byIdOf(a, b))).toBe(false);
-    expect(hasEpicAncestor(mkItem("x", { parent_id: "missing" }), byId)).toBe(false);
-  });
-
-  it("combines with the State filter: Active still hides a closed issue", () => {
-    const closedOrphan = mkItem("co", { status: "closed" });
-    expect(passesFilters(closedOrphan, none, undefined, byId)).toBe(false);
-    expect(passesFilters(closedOrphan, { ...none, state: "closed" }, undefined, byId)).toBe(true);
-  });
-
-  it("triggers the flat list like any other filter", () => {
-    expect(isTriggered("", none)).toBe(true);
+  it("with a search, also needs a hit", () => {
+    expect(ids(defaultFilters(), new Set(["feat", "child"]))).toEqual(["feat"]);
+    expect(ids(defaultFilters(), new Map<string, number>())).toEqual([]);
   });
 });
 
-describe("mode", () => {
+describe("triggered", () => {
   const filtered = { ...defaultFilters(), state: "closed" as const };
 
-  it("is triggered by a query or any non-default filter", () => {
+  it("is true for a query or any non-default filter", () => {
     expect(isTriggered("", defaultFilters())).toBe(false);
     expect(isTriggered("  ", defaultFilters())).toBe(false);
     expect(isTriggered("x", defaultFilters())).toBe(true);
     expect(isTriggered("", filtered)).toBe(true);
     expect(isTriggered("", { ...defaultFilters(), label: ["x"] })).toBe(true);
-  });
-
-  it("resolves to flat while triggered unless the user picked", () => {
-    expect(resolveMode(null, false)).toBe("tree");
-    expect(resolveMode(null, true)).toBe("flat");
-    expect(resolveMode("tree", true)).toBe("tree");
-    expect(resolveMode("flat", false)).toBe("flat");
-  });
-
-  it("nextModePick: auto flat, forced tree resets on clear, explicit flat survives", () => {
-    let pick: Mode | null = null;
-    // typing a query: automatic, nothing to remember
-    expect(resolveMode(pick, true)).toBe("flat");
-    // the user forces Tree while flat results show
-    pick = nextModePick("tree", true);
-    expect(pick).toBe("tree");
-    expect(resolveMode(pick, true)).toBe("tree");
-    // clearing the query drops the forced pick, so the next query goes flat again
-    pick = nextModePick(pick, false);
-    expect(pick).toBeNull();
-    expect(resolveMode(pick, true)).toBe("flat");
-    // an explicit Flat survives clearing
-    pick = nextModePick("flat", true);
-    pick = nextModePick(pick, false);
-    expect(pick).toBe("flat");
-    expect(resolveMode(pick, false)).toBe("flat");
-    // picking Tree with nothing triggered is just the automatic mode
-    expect(nextModePick("tree", false)).toBeNull();
   });
 });
 

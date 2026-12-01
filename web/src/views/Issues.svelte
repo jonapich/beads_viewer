@@ -3,7 +3,6 @@
   import FilterChips from "../components/issues/FilterChips.svelte";
   import PeekDrawer from "../components/issues/PeekDrawer.svelte";
   import RowActionsPopover from "../components/issues/RowActionsPopover.svelte";
-  import FlatRowView from "../components/issues/FlatRow.svelte";
   import ListEmpty from "../components/issues/ListEmpty.svelte";
   import ListSkeleton from "../components/issues/ListSkeleton.svelte";
   import ListSummary from "../components/issues/ListSummary.svelte";
@@ -13,7 +12,7 @@
   import VirtualList from "../components/VirtualList.svelte";
   import { postAnswer, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../lib/api/client";
   import { IssueActions } from "../lib/issues/actions.svelte";
-  import { isDefaultFilters, passesFilters } from "../lib/issues/filter";
+  import { isDefaultFilters, matchingRoots } from "../lib/issues/filter";
   import { IssuesFeed } from "../lib/issues/feed.svelte";
   import { reloadNotice } from "../lib/issues/reload-notice";
   import { IssueListState } from "../lib/issues/list-state.svelte";
@@ -24,35 +23,20 @@
   import { SearchRunner } from "../lib/issues/search.svelte";
   import { comparator, effectiveSort } from "../lib/issues/sort";
   import { summarize } from "../lib/issues/summary";
-  import {
-    findPath,
-    flattenTree,
-    idsWithKids,
-    makeTreeOrder,
-    subtreeInfo,
-    type TreeRow,
-  } from "../lib/issues/tree";
+  import { flattenTree, idsWithKids, makeTreeOrder, sortedRoots, subtreeInfo, type TreeRow } from "../lib/issues/tree";
   import { fromQuery, onlyQueryDiffers, toQuery } from "../lib/issues/url";
   import { replaceQuery, route } from "../lib/router/router.svelte";
   import { toasts } from "../lib/toasts.svelte";
-
-  /** A row of the list: a tree placement (or cycle marker) or a flat search/filter hit. */
-  type Row = TreeRow | { kind: "flat"; key: string; id: string };
-
-  /** How long the revealed row keeps its highlight (matches the .flash animation). */
-  const FLASH_MS = 1300;
 
   const feed = new IssuesFeed();
   const list = new IssueListState();
   const runner = new SearchRunner((rank) => (list.rank = rank));
 
-  let flashTimer: ReturnType<typeof setTimeout> | undefined;
   onMount(() => {
     const stopFeed = feed.start();
     return () => {
       stopFeed();
       runner.stop();
-      clearTimeout(flashTimer);
     };
   });
 
@@ -120,7 +104,6 @@
       query: list.query,
       filters: list.filters,
       sortPick: list.sortPick,
-      modePick: list.modePick,
       peek: list.peek,
     });
     const qs = params.toString();
@@ -153,41 +136,31 @@
     untrack(() => runner.run(q));
   });
 
-  // ---- derived chain: index -> matches -> rows
+  // ---- derived chain: index -> matches (top-level rows) -> rows
   const hasQuery = $derived(list.query.trim() !== "");
-  const compare = $derived(comparator(effectiveSort(list.sortPick, list.mode, hasQuery), list.rank));
+  const compare = $derived(comparator(effectiveSort(list.sortPick, hasQuery), list.rank));
+  // The filters and the search judge the top-level rows only; what sits under an open row shows whatever they say.
   const matches = $derived.by(() => {
-    const out = new Set<string>();
-    if (!index) return out;
+    if (!index) return new Set<string>();
     // A query with no ranking yet (first request in flight, too long, failed) matches nothing.
-    if (hasQuery && list.rank === null) return out;
-    for (const it of index.items) {
-      if (passesFilters(it, list.filters, list.sticky, index.byId) && (!hasQuery || list.rank?.has(it.id))) out.add(it.id);
-    }
-    return out;
+    if (hasQuery && list.rank === null) return new Set<string>();
+    return matchingRoots(index.tree.roots, index.byId, list.filters, list.sticky, hasQuery ? list.rank : null);
   });
-  const order = $derived(index ? makeTreeOrder(index.tree, index.byId, compare) : null);
-  const info = $derived(index ? subtreeInfo(index.tree.children, index.byId, matches) : null);
+  const roots = $derived(index ? sortedRoots([...matches], index.byId, compare) : []);
+  const order = $derived(index ? makeTreeOrder(index.tree.children, index.byId, compare) : null);
+  const info = $derived(index ? subtreeInfo(index.tree.children, index.byId) : null);
 
-  const flat = $derived.by((): { rows: Row[]; truncated: boolean } => {
+  const shown = $derived.by((): { rows: TreeRow[]; truncated: boolean } => {
     if (!index || !order || !info || !list.hydrated) return { rows: [], truncated: false };
-    if (list.mode === "tree") {
-      return flattenTree({
-        roots: index.tree.roots,
-        children: index.tree.children,
-        byId: index.byId,
-        matches,
-        isExpanded: (id) => list.isExpanded(id),
-        compare,
-        order,
-        info,
-      });
-    }
-    const rows = index.items
-      .filter((i) => matches.has(i.id))
-      .sort(compare)
-      .map((i): Row => ({ kind: "flat", key: i.id, id: i.id }));
-    return { rows, truncated: false };
+    return flattenTree({
+      roots,
+      children: index.tree.children,
+      byId: index.byId,
+      isExpanded: (id) => list.isExpanded(id),
+      compare,
+      order,
+      info,
+    });
   });
 
   const stats = $derived.by(() => {
@@ -222,11 +195,9 @@
   let pop = $state.raw<Pop | null>(null);
   const popItem = $derived(pop && index ? index.byId.get(pop.id) : undefined);
 
-  // The popover goes with its issue (it left the tracker) and with write access, except a flat
-  // row's menu, which also holds "Show in tree" and so opens on a read-only tracker too.
-  const popAllowed = $derived(writes || (pop?.kind === "menu" && pop.from === "row" && list.mode === "flat"));
+  // The popover goes with its issue (it left the tracker) and with write access.
   $effect(() => {
-    if (pop && (!popItem || !popAllowed)) pop = null;
+    if (pop && (!popItem || !writes)) pop = null;
   });
 
   function togglePop(kind: Pop["kind"], id: string, el: HTMLElement, from: Pop["from"], rowKey = ""): void {
@@ -244,7 +215,7 @@
   // measured at opening: measure it again from the opener (it moves with its row), or close the
   // popover when the opener is gone (scrolled out of the window, collapsed away).
   $effect(() => {
-    void flat.rows;
+    void shown.rows;
     const p = untrack(() => pop);
     if (!p || p.from !== "row") return;
     void tick().then(() => {
@@ -317,59 +288,12 @@
   };
   let vl = $state<ListApi>();
 
-  // A different list (mode, text or filters) starts at the top, except while revealing or going back.
-  let keepScroll = false;
+  // A different list (text or filters) starts at the top.
   $effect(() => {
-    void list.mode;
     void list.query;
     void list.filters;
-    untrack(() => {
-      if (!keepScroll) vl?.setScrollTop(0);
-    });
+    untrack(() => vl?.setScrollTop(0));
   });
-
-  function flash(id: string): void {
-    clearTimeout(flashTimer);
-    list.flashId = id;
-    flashTimer = setTimeout(() => (list.flashId = null), FLASH_MS);
-  }
-
-  /**
-   * "Show in tree" and the breadcrumb segments: switch to the tree, open the
-   * ancestors of the first placement, scroll it to the centre and flash it. The
-   * path is looked up after the mode switch has settled, because the sort (and so the
-   * display order) differs between flat-with-query and tree.
-   */
-  async function reveal(id: string): Promise<void> {
-    if (!index) return;
-    keepScroll = true;
-    try {
-      list.beginReveal(vl?.getScrollTop() ?? 0);
-      await tick();
-      const path = order && info ? findPath(order, info, id) : null;
-      if (path) {
-        list.expandPath(path);
-        await tick();
-      }
-      const i = flat.rows.findIndex((r) => r.kind === "issue" && r.id === id);
-      if (i >= 0) vl?.scrollToIndex(i, "center");
-    } finally {
-      keepScroll = false;
-    }
-    flash(id);
-  }
-
-  async function goBack(): Promise<void> {
-    const top = list.back();
-    if (top === null) return;
-    keepScroll = true;
-    try {
-      await tick();
-      vl?.setScrollTop(top);
-    } finally {
-      keepScroll = false;
-    }
-  }
 
   // One delegated click listener (VirtualList adds it natively): a row click opens the peek,
   // unless it landed on a button or link. The title button is the keyboard path.
@@ -380,7 +304,7 @@
     if (id) openPeek(id);
   }
 
-  const key = (r: Row) => r.key;
+  const key = (r: TreeRow) => r.key;
 </script>
 
 <section class="issues" aria-label="Issues">
@@ -403,7 +327,7 @@
           <Toolbar
             {list}
             onexpandall={() => list.expandAll(idsWithKids(index.tree))}
-            oncollapseall={() => list.collapseAll(idsWithKids(index.tree))}
+            oncollapseall={() => list.collapseAll()}
           />
           <FilterChips
             filters={list.filters}
@@ -413,15 +337,12 @@
           />
           <ListSummary
             {stats}
-            mode={list.mode}
             query={list.query}
             computing={feed.phase2Pending}
             openOnly={feed.meta?.loaded_open_only ?? false}
             searching={runner.pending}
             searchFailed={runner.error !== null}
             queryTooLong={runner.tooLong}
-            canGoBack={list.backTo !== null && list.mode === "tree"}
-            onback={() => void goBack()}
           />
         </div>
       {/if}
@@ -431,9 +352,9 @@
           <button type="button" class="dismiss" onclick={() => (missingNotice = null)}>Dismiss</button>
         </p>
       {/if}
-      {#if flat.rows.length === 0 && hasQuery && list.rank === null && runner.pending}
+      {#if shown.rows.length === 0 && hasQuery && list.rank === null && runner.pending}
         <div class="body"><ListSkeleton /></div>
-      {:else if flat.rows.length === 0}
+      {:else if shown.rows.length === 0}
         <div class="body">
           <ListEmpty
             kind={emptyKind}
@@ -446,14 +367,14 @@
           />
         </div>
       {:else}
-        {#if flat.truncated}
+        {#if shown.truncated}
           <p class="notice">Too many rows to show expanded. Collapse some branches.</p>
         {/if}
         <div class="list">
           <VirtualList
             bind:this={vl}
-            items={flat.rows}
-            rowHeight={rowHeight(list.mode, narrow)}
+            items={shown.rows}
+            rowHeight={rowHeight(narrow)}
             bind:width={listWidth}
             {key}
             row={renderRow}
@@ -480,20 +401,13 @@
       prioOpen={pop?.from === "drawer" && pop.id === list.peek}
     />
   {/if}
-  {#if pop && popItem && popAllowed}
+  {#if pop && popItem && writes}
     {#key `${pop.kind}:${pop.id}:${pop.from}`}
     <RowActionsPopover
       kind={pop.kind}
       item={popItem}
       anchor={pop.anchor}
       {writes}
-      onreveal={pop.kind === "menu" && pop.from === "row" && list.mode === "flat"
-        ? () => {
-            const id = popItem.id;
-            void closePop(false);
-            void reveal(id);
-          }
-        : undefined}
       onclose={(restore) => void closePop(restore)}
       onpriority={(p) => {
         const id = popItem.id;
@@ -529,27 +443,11 @@
   {/if}
 </section>
 
-{#snippet renderRow(r: Row)}
+{#snippet renderRow(r: TreeRow)}
   {#if index}
     {@const item = index.byId.get(r.id)}
     {#if r.kind === "cycle"}
       <CycleRowView row={r} {item} {narrow} />
-    {:else if item && r.kind === "flat"}
-      <FlatRowView
-        {item}
-        {index}
-        query={list.query}
-        {now}
-        selected={list.peek === r.id}
-        {narrow}
-        onpeek={openPeek}
-        onreveal={(id) => void reveal(id)}
-        {writes}
-        busy={actions.isBusy(r.id)}
-        onprio={(id, el) => togglePop("prio", id, el, "row", r.key)}
-        onmenu={(id, el) => togglePop("menu", id, el, "row", r.key)}
-        popKind={rowPopKind(r.key)}
-      />
     {:else if item && r.kind === "issue"}
       <TreeRowView
         row={r}
@@ -558,7 +456,7 @@
         via={r.viaId ? index.byId.get(r.viaId) : undefined}
         {now}
         selected={list.peek === r.id}
-        flash={list.flashId === r.id}
+        query={list.query}
         {narrow}
         ontoggle={(id) => list.toggle(id)}
         onpeek={openPeek}

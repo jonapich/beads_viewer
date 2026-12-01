@@ -43,10 +43,8 @@ describe("windowRange", () => {
 
 describe("rows", () => {
   it("is the single source of row heights", () => {
-    expect(rowHeight("tree", false)).toBe(32);
-    expect(rowHeight("flat", false)).toBe(44);
-    expect(rowHeight("tree", true)).toBe(52);
-    expect(rowHeight("flat", true)).toBe(64);
+    expect(rowHeight(false)).toBe(32);
+    expect(rowHeight(true)).toBe(52);
     expect(ROW_H.tree).toBe(32);
   });
 

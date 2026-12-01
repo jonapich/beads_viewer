@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chipParts, chipText, FILTER_KEYS, showClearFilters, toggleNoEpic, type FilterKey } from "../../lib/issues/chips";
+  import { chipParts, chipText, FILTER_KEYS, showClearFilters, type FilterKey } from "../../lib/issues/chips";
   import type { ListFilters } from "../../lib/issues/filter";
   import type { Facets } from "../../lib/issues/model";
   import FilterMenu from "./FilterMenu.svelte";
@@ -60,10 +60,6 @@
       {/if}
     </div>
   {/each}
-  <label class="chk">
-    <input type="checkbox" checked={!!filters.noEpic} onchange={() => onchange(toggleNoEpic(filters))} />
-    Without epic
-  </label>
   {#if showClearFilters(filters)}
     <button type="button" class="link" onclick={onclear}>Clear filters</button>
   {/if}
@@ -103,19 +99,6 @@
   .not {
     text-decoration: line-through;
     text-decoration-color: var(--danger);
-  }
-  .chk {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 6px;
-    font-size: var(--text-sm);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .chk input {
-    margin: 0;
   }
   .car {
     font-size: 9px;

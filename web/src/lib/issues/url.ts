@@ -1,4 +1,4 @@
-import { defaultFilters, isStateFilter, type ListFilters, type Mode } from "./filter";
+import { defaultFilters, isStateFilter, type ListFilters } from "./filter";
 import { isSortKey, type SortKey } from "./sort";
 
 /** What the Issues view keeps in the query string (reload and Back from /issues/:id restore it). */
@@ -6,7 +6,6 @@ export interface UrlState {
   query: string;
   filters: ListFilters;
   sortPick: SortKey | null;
-  modePick: Mode | null;
   peek: string | null;
 }
 
@@ -49,14 +48,15 @@ export function toQuery(s: UrlState): URLSearchParams {
   for (const t of s.filters.notType ?? []) p.append("type", encodeFacet(t, true));
   for (const l of s.filters.label) p.append("label", encodeFacet(l, false));
   for (const l of s.filters.notLabel ?? []) p.append("label", encodeFacet(l, true));
-  if (s.filters.noEpic) p.set("epic", "none");
   if (s.sortPick !== null) p.set("sort", s.sortPick);
-  if (s.modePick !== null) p.set("mode", s.modePick);
   if (s.peek) p.set("peek", s.peek);
   return p;
 }
 
-/** Parses the query string; unknown or invalid values are dropped silently. */
+/**
+ * Parses the query string; unknown or invalid values are dropped silently. That covers the params of
+ * earlier versions (`mode=flat|tree`, `epic=none`): an old link opens the tree with those ignored.
+ */
 export function fromQuery(p: URLSearchParams): UrlState {
   const filters: ListFilters = defaultFilters();
   const state = p.get("state");
@@ -80,15 +80,11 @@ export function fromQuery(p: URLSearchParams): UrlState {
   filters.label = labels.inc;
   if (labels.exc.length > 0) filters.notLabel = labels.exc;
 
-  if (p.get("epic") === "none") filters.noEpic = true;
-
   const sort = p.get("sort");
-  const mode = p.get("mode");
   return {
     query: p.get("q") ?? "",
     filters,
     sortPick: isSortKey(sort) ? sort : null,
-    modePick: mode === "tree" || mode === "flat" ? mode : null,
     peek: p.get("peek") || null,
   };
 }

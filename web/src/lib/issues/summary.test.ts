@@ -15,15 +15,13 @@ describe("summary", () => {
     expect(summarize([])).toEqual({ total: 0, open: 0, ready: 0, blocked: 0 });
   });
 
-  it("words the tree summary", () => {
-    expect(summaryText(summarize(items), "tree", "")).toBe("4 issues · 3 open · 1 ready · 2 blocked");
-    expect(summaryText(summarize([items[0] as never]), "tree", "")).toBe("1 issue · 1 open · 1 ready · 0 blocked");
+  it("words the summary", () => {
+    expect(summaryText(summarize(items), "")).toBe("4 issues · 3 open · 1 ready · 2 blocked");
+    expect(summaryText(summarize([items[0] as never]), "  ")).toBe("1 issue · 1 open · 1 ready · 0 blocked");
   });
 
-  it("words flat results for a query, and ignores the query in tree mode", () => {
-    expect(summaryText(summarize(items), "flat", " sign ")).toBe("4 results for “sign”");
-    expect(summaryText(summarize([items[0] as never]), "flat", "sign")).toBe("1 result for “sign”");
-    expect(summaryText(summarize(items), "flat", "")).toBe("4 issues · 3 open · 1 ready · 2 blocked");
-    expect(summaryText(summarize(items), "tree", "sign")).toBe("4 issues · 3 open · 1 ready · 2 blocked");
+  it("words the results for a query", () => {
+    expect(summaryText(summarize(items), " sign ")).toBe("4 results for “sign”");
+    expect(summaryText(summarize([items[0] as never]), "sign")).toBe("1 result for “sign”");
   });
 });

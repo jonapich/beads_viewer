@@ -1,5 +1,4 @@
 import type { ListItem } from "../api/types";
-import type { Mode } from "./filter";
 
 export type SortKey = "default" | "triage" | "priority" | "created_desc" | "created_asc" | "updated" | "relevance";
 
@@ -30,12 +29,13 @@ export function isSortKey(v: unknown): v is SortKey {
 const cmpStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The key actually used. "relevance" only applies in flat mode with a query;
- * everywhere else it (and the automatic pick) falls back to "default".
+
+ * The key actually used. "relevance" only applies while there is a query (it is the automatic pick
+ * then); without one it falls back to "default".
  */
-export function effectiveSort(sortPick: SortKey | null, mode: Mode, hasQuery: boolean): SortKey {
+export function effectiveSort(sortPick: SortKey | null, hasQuery: boolean): SortKey {
   if (sortPick !== null && sortPick !== "relevance") return sortPick;
-  return mode === "flat" && hasQuery ? "relevance" : "default";
+  return hasQuery ? "relevance" : "default";
 }
 
 /**

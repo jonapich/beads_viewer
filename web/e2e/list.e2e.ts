@@ -6,9 +6,22 @@ test.describe("issue list", () => {
     await page.goto(rw.base + "/issues");
   });
 
-  test("tree view expands and collapses", async ({ page, tracker: { ids } }) => {
+  test("the list is a tree, collapsed by default: top-level rows only, no Flat view", async ({ page, tracker: { ids } }) => {
     await expect(row(page, ids.epic)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Tree" })).toHaveAttribute("aria-pressed", "true");
+    await expect(row(page, ids.bug)).toBeVisible();
+    await expect(row(page, ids.cart)).toBeHidden();
+    await expect(row(page, ids.payform)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Flat" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Tree" })).toHaveCount(0);
+    await expect(page.getByText("Without epic")).toHaveCount(0);
+  });
+
+  test("a row's caret opens it, and Expand all / Collapse all open and close every row", async ({ page, tracker: { ids } }) => {
+    await expect(row(page, ids.epic)).toBeVisible();
+    await row(page, ids.epic).getByRole("button", { name: `Expand ${ids.epic}` }).click();
+    await expect(row(page, ids.cart)).toBeVisible();
+    await row(page, ids.epic).getByRole("button", { name: `Expand ${ids.epic}` }).click();
+    await expect(row(page, ids.cart)).toBeHidden();
 
     await page.getByRole("button", { name: "Expand all" }).click();
     await expect(row(page, ids.cart)).toBeVisible();
@@ -19,36 +32,31 @@ test.describe("issue list", () => {
     await expect(row(page, ids.epic)).toBeVisible();
   });
 
-  test("flat view lists every active issue without expanding", async ({ page, tracker: { ids } }) => {
-    const flat = page.getByRole("button", { name: "Flat" });
-    await flat.click();
-    await expect(flat).toHaveAttribute("aria-pressed", "true");
+  test("the filters match top-level rows only; opening a row shows all its children", async ({ page, rw, tracker: { ids } }) => {
+    // Type epic: the epic is top-level and matches; its task children do not, and are not listed on their own.
+    await page.goto(`${rw.base}/issues?type=epic`);
+    await expect(row(page, ids.epic)).toBeVisible();
+    await expect(row(page, ids.bug)).toBeHidden();
+    await expect(row(page, ids.cart)).toBeHidden();
+    // Opening it lists every child (tasks), although the filter says epic only.
+    await row(page, ids.epic).getByRole("button", { name: `Expand ${ids.epic}` }).click();
     await expect(row(page, ids.cart)).toBeVisible();
+    await expect(row(page, ids.summary)).toBeVisible();
+  });
+
+  test("excluding the epic type leaves the top-level rows that are not epics", async ({ page, rw, tracker: { ids } }) => {
+    await page.goto(`${rw.base}/issues?type=-epic`);
     await expect(row(page, ids.bug)).toBeVisible();
-    // The expand controls belong to the tree.
-    await expect(page.getByRole("button", { name: "Expand all" })).toHaveCount(0);
+    await expect(row(page, ids.epic)).toBeHidden();
+    await expect(row(page, ids.cart)).toBeHidden();
   });
 
-  test("a row reads status, id, priority, title, then labels and age, with no triage score or Show in tree button", async ({ page, tracker: { ids } }) => {
-    await page.getByRole("button", { name: "Flat" }).click();
-    const r = row(page, ids.deskB);
-    await expect(r).toBeVisible();
-    await expect(r.locator(".c-tri")).toHaveCount(0);
-    await expect(r.getByRole("button", { name: "Show in tree" })).toHaveCount(0);
-    // x-positions: id, then priority, then title (age is only shown on a wide list).
-    const x = async (sel: string) => (await r.locator(sel).first().boundingBox())!.x;
-    expect(await x(".c-id")).toBeLessThan(await x(".pp"));
-    expect(await x(".pp")).toBeLessThan(await x(".t-btn"));
-    // Labels are not capped at two: no "+N" while the column has room for what this issue has.
-    await expect(r.locator(".lbl", { hasText: "needs-decision" })).toBeVisible();
-  });
-
-  test("a flat row's ... menu has Show in tree, which switches to the tree on that row", async ({ page, tracker: { ids } }) => {
-    await page.getByRole("button", { name: "Flat" }).click();
-    await row(page, ids.payform).getByRole("button", { name: `Actions for ${ids.payform}` }).click();
-    await page.getByRole("dialog", { name: `Actions for ${ids.payform}` }).getByRole("button", { name: "Show in tree" }).click();
-    await expect(page.getByRole("button", { name: "Tree" })).toHaveAttribute("aria-pressed", "true");
-    await expect(row(page, ids.payform)).toBeVisible();
+  test("an old link (mode=flat, epic=none) opens the tree, and the URL drops them", async ({ page, rw, tracker: { ids } }) => {
+    await page.goto(`${rw.base}/issues?mode=flat&epic=none&type=-bug`);
+    await expect(row(page, ids.epic)).toBeVisible();
+    await expect(row(page, ids.bug)).toBeHidden();
+    await expect(row(page, ids.cart)).toBeHidden();
+    await expect.poll(() => new URL(page.url()).search).toBe("?type=-bug");
   });
 
   test("the state filter shows and hides closed issues",async ({ page, tracker: { ids } }) => {

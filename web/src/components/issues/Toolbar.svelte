@@ -38,8 +38,7 @@
   onDestroy(() => clearTimeout(timer));
 
   const hasQuery = $derived(list.query.trim() !== "");
-  const relevance = $derived(list.mode === "flat" && hasQuery);
-  const sort = $derived(effectiveSort(list.sortPick, list.mode, hasQuery));
+  const sort = $derived(effectiveSort(list.sortPick, hasQuery));
   const sortKeys = $derived(SORT_KEYS.filter((k) => k !== "relevance"));
 
   function onSort(e: Event): void {
@@ -79,28 +78,21 @@
     {/if}
   </div>
 
-  <div class="seg" role="group" aria-label="View mode">
-    <button type="button" aria-pressed={list.mode === "tree"} onclick={() => list.setMode("tree")}>Tree</button>
-    <button type="button" aria-pressed={list.mode === "flat"} onclick={() => list.setMode("flat")}>Flat</button>
+  <div class="tools">
+    <button type="button" class="ibtn" title="Expand all" aria-label="Expand all" onclick={onexpandall}>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M4 6l4 4 4-4M4 2l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 2)" />
+      </svg>
+    </button>
+    <button type="button" class="ibtn" title="Collapse all" aria-label="Collapse all" onclick={oncollapseall}>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M4 5l4-4 4 4M4 15l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -1)" />
+      </svg>
+    </button>
   </div>
 
-  {#if list.mode === "tree"}
-    <div class="tools">
-      <button type="button" class="ibtn" title="Expand all" aria-label="Expand all" onclick={onexpandall}>
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path d="M4 6l4 4 4-4M4 2l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 2)" />
-        </svg>
-      </button>
-      <button type="button" class="ibtn" title="Collapse all" aria-label="Collapse all" onclick={oncollapseall}>
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path d="M4 5l4-4 4 4M4 15l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -1)" />
-        </svg>
-      </button>
-    </div>
-  {/if}
-
   <select class="sortsel" aria-label="Sort" value={sort} onchange={onSort}>
-    {#if relevance}<option value="relevance">{SORT_LABELS.relevance}</option>{/if}
+    {#if hasQuery}<option value="relevance">{SORT_LABELS.relevance}</option>{/if}
     {#each sortKeys as k (k)}
       <option value={k}>{SORT_LABELS[k]}</option>
     {/each}
@@ -161,30 +153,6 @@
   }
   .x:hover {
     background: var(--bg-hover);
-  }
-  .seg {
-    display: inline-flex;
-    height: 32px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    background: var(--bg-raised);
-  }
-  .seg button {
-    padding: 0 12px;
-    border: 0;
-    background: none;
-    font-size: var(--text-sm);
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-  .seg button + button {
-    border-left: 1px solid var(--border);
-  }
-  .seg button[aria-pressed="true"] {
-    background: var(--bg-selected);
-    color: var(--accent);
-    font-weight: 600;
   }
   .tools {
     display: inline-flex;

@@ -9,7 +9,6 @@ import {
   showClearFilters,
   toggleExclude,
   toggleInclude,
-  toggleNoEpic,
   toggleValue,
 } from "./chips";
 import { defaultFilters, type ListFilters } from "./filter";
@@ -43,12 +42,9 @@ describe("filters helpers", () => {
     expect(showClearFilters(f({ label: ["x"] }))).toBe(true);
   });
 
-  it("has no Epic chip: Without epic is a checkbox, flipped with toggleNoEpic", () => {
+  it("has the four chips and no Epic chip or checkbox (exclude the epic type instead)", () => {
     expect(FILTER_KEYS).toEqual(["state", "priority", "type", "label"]);
-    const on = toggleNoEpic(defaultFilters());
-    expect(on.noEpic).toBe(true);
-    expect(showClearFilters(on)).toBe(true);
-    expect(toggleNoEpic(on)).toEqual(defaultFilters());
+    expect(showClearFilters(f({ notType: ["epic"] }))).toBe(true);
   });
 
   it("toggles a value immutably", () => {

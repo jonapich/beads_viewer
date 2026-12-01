@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../api/__fixtures__/issues-tree.json";
 import type { IssuesResponse, ListItem } from "../api/types";
-import { defaultFilters, passesFilters, type ListFilters } from "./filter";
+import { defaultFilters, matchingRoots, type ListFilters } from "./filter";
 import { buildIndex, type IssueIndex } from "./model";
 import { comparator } from "./sort";
-import { defaultExpanded, findPath, flattenTree, idsWithKids, makeTreeOrder, resolverIds, subtreeInfo, type TreeRow } from "./tree";
+import { flattenTree, idsWithKids, makeTreeOrder, resolverIds, sortedRoots, subtreeInfo, type TreeRow } from "./tree";
 import { mkItem, mkResponse } from "./test-helpers";
 
 const fx: IssuesResponse = fixture;
@@ -15,15 +15,16 @@ function run(
   opts: { filters?: ListFilters; expanded?: ReadonlySet<string> | "all"; maxRows?: number; cmp?: typeof compare } = {},
 ) {
   const filters = opts.filters ?? defaultFilters();
-  const matches = new Set(ix.items.filter((i) => passesFilters(i, filters)).map((i) => i.id));
+  const cmp = opts.cmp ?? compare;
+  // The filters judge the top-level rows only, as the list does.
+  const top = matchingRoots(ix.tree.roots, ix.byId, filters, undefined, null);
   const expanded = opts.expanded ?? "all";
   return flattenTree({
-    roots: ix.tree.roots,
+    roots: sortedRoots([...top], ix.byId, cmp),
     children: ix.tree.children,
     byId: ix.byId,
-    matches,
     isExpanded: (id) => expanded === "all" || expanded.has(id),
-    compare: opts.cmp ?? compare,
+    compare: cmp,
     maxRows: opts.maxRows,
   });
 }
@@ -76,8 +77,8 @@ describe("flattenTree on the server fixture", () => {
     expect(cy1).toMatchObject({ hasKids: true, descCount: 1 });
   });
 
-  it("opens the default expansion (roots with children) one level", () => {
-    const { rows } = run(ix, { expanded: defaultExpanded(ix.tree) });
+  it("opens one level when only the roots are expanded", () => {
+    const { rows } = run(ix, { expanded: new Set(ix.tree.roots) });
     expect(shape(rows)).toEqual([
       "fx-epic",
       "fx-a",
@@ -102,24 +103,52 @@ describe("flattenTree on the server fixture", () => {
   });
 });
 
-describe("placement and context rows", () => {
-  it("shows a closed epic with open children as a context row under Active", () => {
+describe("placement and top-level filtering", () => {
+  it("filters the top-level rows only: a closed epic is hidden under Active, with its open children", () => {
     const resp = mkResponse(
       [mkItem("e", { status: "closed", issue_type: "epic" }), mkItem("c", { parent_id: "e" }), mkItem("done", { status: "closed" })],
       ["e", "done"],
       { e: ["c"] },
     );
-    const { rows } = run(buildIndex(resp));
-    expect(shape(rows)).toEqual(["e", "c"]);
-    expect(rows[0]).toMatchObject({ context: true, expanded: true });
-    expect(rows[1]).toMatchObject({ context: false });
+    const ix = buildIndex(resp);
+    expect(shape(run(ix).rows)).toEqual([]);
+    expect(shape(run(ix, { filters: { ...defaultFilters(), state: "all" } }).rows)).toEqual(["done", "e", "c"]);
   });
 
-  it("drops a branch with no match at all", () => {
+  it("shows every child of an open row, whatever the filters say", () => {
+    const resp = mkResponse(
+      [
+        mkItem("f", { issue_type: "feature" }),
+        mkItem("t", { issue_type: "task" }),
+        mkItem("c1", { parent_id: "f", status: "closed", priority: 1 }),
+        mkItem("c2", { parent_id: "f", issue_type: "bug", priority: 4, labels: ["x"] }),
+        mkItem("g", { parent_id: "c1" }),
+      ],
+      ["f", "t"],
+      { f: ["c1", "c2"], c1: ["g"] },
+    );
+    const ix = buildIndex(resp);
+    const filters = { ...defaultFilters(), type: ["feature"], notLabel: ["x"], priority: [2] };
+    expect(shape(run(ix, { filters }).rows)).toEqual(["f", "c1", "g", "c2"]);
+    // Collapsed: only the matching top-level row, and its subtree count covers the unfiltered children.
+    const collapsed = run(ix, { filters, expanded: new Set() }).rows;
+    expect(shape(collapsed)).toEqual(["f"]);
+    expect(collapsed[0]).toMatchObject({ hasKids: true, expanded: false, descCount: 3 });
+  });
+
+  it("hides a top-level row that does not match, with its children, even when a child would match", () => {
     const resp = mkResponse([mkItem("e"), mkItem("c", { priority: 0 }), mkItem("d", { priority: 3 })], ["e"], { e: ["c", "d"] });
-    const { rows } = run(buildIndex(resp), { filters: { ...defaultFilters(), priority: [0] } });
-    expect(shape(rows)).toEqual(["e", "c"]);
-    expect(rows[0]).toMatchObject({ context: true, descCount: 1 });
+    expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), priority: [0] } }).rows)).toEqual([]);
+  });
+
+  it("an excluded type hides only the top-level rows of that type", () => {
+    const resp = mkResponse(
+      [mkItem("e", { issue_type: "epic" }), mkItem("c", { parent_id: "e", issue_type: "epic" }), mkItem("t"), mkItem("u", { parent_id: "t" })],
+      ["e", "t"],
+      { e: ["c"], t: ["u"] },
+    );
+    const filters = { ...defaultFilters(), notType: ["epic"] };
+    expect(shape(run(buildIndex(resp), { filters }).rows)).toEqual(["t", "u"]);
   });
 
   it("orders child edges before block edges, each by the comparator", () => {
@@ -182,7 +211,7 @@ describe("handed-off sources under their follow-up", () => {
   const handed = (id: string, by: string, over: Partial<ListItem> = {}) =>
     mkItem(id, { status: "closed", signoff: "handed_off", signoff_resolved_by: by, ...over });
 
-  it("nests a source from another epic dimmed under its follow-up, first among its kids", () => {
+  it("nests a source from another epic under its follow-up, first among its kids", () => {
     // src lives in epic1; its follow-up fu is in epic2 and has a child of its own.
     const resp = mkResponse(
       [mkItem("epic1", { issue_type: "epic", status: "closed" }), handed("src", "fu", { parent_id: "epic1" }), mkItem("epic2", { issue_type: "epic" }), mkItem("fu", { parent_id: "epic2" }), mkItem("kid", { parent_id: "fu" })],
@@ -190,45 +219,37 @@ describe("handed-off sources under their follow-up", () => {
       { epic2: ["fu"], fu: [["src", "resolves"], "kid"] },
     );
     const { rows } = run(buildIndex(resp));
-    // epic1 (closed) has nothing left to show: its only child moved.
+    // epic1 (closed) is hidden under Active, and its only child moved anyway.
     expect(shape(rows)).toEqual(["epic2", "fu", "src", "kid"]);
     const src = rows[2] as Extract<TreeRow, { kind: "issue" }>;
-    expect(src).toMatchObject({ context: true, depth: 2, edges: ["child", "resolves"], viaId: "fu" });
-    expect(rows[1]).toMatchObject({ context: false, hasKids: true });
+    expect(src).toMatchObject({ depth: 2, edges: ["child", "resolves"], viaId: "fu" });
+    expect(rows[1]).toMatchObject({ hasKids: true });
   });
 
-  it("shows the source undimmed when it matches itself", () => {
+  it("shows the source under an open follow-up although Active alone would hide it", () => {
     const resp = mkResponse([mkItem("fu"), handed("src", "fu")], ["fu"], { fu: [["src", "resolves"]] });
-    const { rows } = run(buildIndex(resp), { filters: { ...defaultFilters(), state: "closed" } });
+    const { rows } = run(buildIndex(resp));
     expect(shape(rows)).toEqual(["fu", "src"]);
-    expect(rows[1]).toMatchObject({ context: false });
   });
 
   it("nests a chain A under B under C", () => {
     const resp = mkResponse([handed("a", "b"), handed("b", "c"), mkItem("c")], ["c"], { c: [["b", "resolves"]], b: [["a", "resolves"]] });
     const { rows } = run(buildIndex(resp));
     expect(shape(rows)).toEqual(["c", "b", "a"]);
-    expect(rows.map((r) => (r.kind === "issue" ? [r.depth, r.context] : null))).toEqual([[0, false], [1, true], [2, true]]);
+    expect(rows.map((r) => (r.kind === "issue" ? r.depth : null))).toEqual([0, 1, 2]);
     expect(rows[0]).toMatchObject({ descCount: 2 });
   });
 
-  it("shows the follow-up as a context row when only the source matches", () => {
+  it("hides the pair when the follow-up root fails the filters, even if the source would match", () => {
     const resp = mkResponse([mkItem("fu", { priority: 3 }), handed("src", "fu")], ["fu"], { fu: [["src", "resolves"]] });
-    const { rows } = run(buildIndex(resp), { filters: { ...defaultFilters(), state: "closed", priority: [2] } });
-    expect(shape(rows)).toEqual(["fu", "src"]);
-    expect(rows[0]).toMatchObject({ context: true });
-    expect(rows[1]).toMatchObject({ context: false });
-  });
-
-  it("hides the pair when the follow-up is out and the source does not match either", () => {
-    const resp = mkResponse([mkItem("fu", { priority: 3 }), handed("src", "fu")], ["fu"], { fu: [["src", "resolves"]] });
+    expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), state: "closed", priority: [2] } }).rows)).toEqual([]);
     expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), priority: [0] } }).rows)).toEqual([]);
   });
 
   it("keeps a source whose follow-up is not in the list where the server put it", () => {
     // No resolves edge: the server left src under its parent because "ghost" is not listed.
     const resp = mkResponse([mkItem("e"), handed("src", "ghost", { parent_id: "e" })], ["e"], { e: ["src"] });
-    expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), state: "closed" } }).rows)).toEqual(["e", "src"]);
+    expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), state: "all" } }).rows)).toEqual(["e", "src"]);
   });
 
   it("opens a nested follow-up by default so its disputed source is visible, not behind a collapsed caret", () => {
@@ -239,22 +260,14 @@ describe("handed-off sources under their follow-up", () => {
       { epic: ["fu", "plain"], fu: [["src", "resolves"]], plain: ["pk"] },
     );
     const ix = buildIndex(resp);
-    const open = defaultExpanded(ix.tree);
-    expect(open).toEqual(new Set(["epic", "fu"]));
     expect(resolverIds(ix.tree)).toEqual(new Set(["fu"]));
-    const rows = run(ix, { expanded: open }).rows;
+    // The user opens the epic; the follow-up opens on load, so the source shows without another click.
+    const rows = run(ix, { expanded: new Set(["epic", ...resolverIds(ix.tree)]) }).rows;
     expect(shape(rows)).toEqual(["epic", "fu", "src", "plain"]);
     expect(rows[1]).toMatchObject({ hasKids: true, expanded: true });
     expect(rows[3]).toMatchObject({ hasKids: true, expanded: false });
   });
 
-  it("findPath reaches a dimmed source through its follow-up", () => {
-    const resp = mkResponse([mkItem("fu"), handed("src", "fu")], ["fu"], { fu: [["src", "resolves"]] });
-    const ix = buildIndex(resp);
-    const matches = new Set(["fu"]);
-    const order = makeTreeOrder(ix.tree, ix.byId, compare);
-    expect(findPath(order, subtreeInfo(ix.tree.children, ix.byId, matches), "src")).toEqual(["fu"]);
-  });
 });
 
 describe("cycle guard", () => {
@@ -278,12 +291,10 @@ describe("cycle guard", () => {
     expect(shape(run(buildIndex(resp)).rows)).toEqual(["a", "b", "~a"]);
   });
 
-  it("subtreeInfo is exact on a cycle where only one member matches", () => {
+  it("subtreeInfo counts a cycle once", () => {
     const resp = mkResponse([mkItem("p"), mkItem("q", { priority: 0 })], ["p"], { p: [["q", "block"]], q: [["p", "block"]] });
     const ix = buildIndex(resp);
-    const info = subtreeInfo(ix.tree.children, ix.byId, new Set(["q"]));
-    expect(info("p").hasMatch).toBe(true);
-    expect(info("q").hasMatch).toBe(true);
+    const info = subtreeInfo(ix.tree.children, ix.byId);
     expect(info("p").descCount).toBe(1);
   });
 });
@@ -336,12 +347,10 @@ describe("limits and caching", () => {
 
   it("reuses a TreeOrder without changing the result", () => {
     const ix = buildIndex(fx);
-    const order = makeTreeOrder(ix.tree, ix.byId, compare);
+    const order = makeTreeOrder(ix.tree.children, ix.byId, compare);
     expect(order.kids("fx-epic")).toBe(order.kids("fx-epic"));
-    expect(order.roots()).toBe(order.roots());
-    const matches = new Set(ix.items.map((i) => i.id));
-    const info = subtreeInfo(ix.tree.children, ix.byId, matches);
-    const base = { roots: ix.tree.roots, children: ix.tree.children, byId: ix.byId, matches, compare, order, info };
+    const info = subtreeInfo(ix.tree.children, ix.byId);
+    const base = { roots: sortedRoots(ix.tree.roots, ix.byId, compare), children: ix.tree.children, byId: ix.byId, compare, order, info };
     const none = flattenTree({ ...base, isExpanded: () => false });
     const all = flattenTree({ ...base, isExpanded: () => true });
     expect(none.rows).toHaveLength(7);
@@ -411,20 +420,9 @@ describe("deep chains", () => {
       const items = resp.items.map((i) => (i.id === `n${N - 1}` ? { ...i, blocked: true, ready: false } : i));
       const ix = buildIndex({ ...resp, items });
       const t0 = performance.now();
-      const matches = new Set(ix.items.map((i) => i.id));
-      const info = subtreeInfo(ix.tree.children, ix.byId, matches);
-      expect(info("n0")).toEqual({ hasMatch: true, descCount: N - 1, attention: "danger" });
-      expect(info(`n${N - 1}`)).toEqual({ hasMatch: true, descCount: 0, attention: null });
-      expect(performance.now() - t0).toBeLessThan(1000);
-    });
-
-    it(`finds the path to the end of a ${N}-deep ${kind} chain`, () => {
-      const ix = buildIndex(chain(kind));
-      const matches = new Set(ix.items.map((i) => i.id));
-      const order = makeTreeOrder(ix.tree, ix.byId, compare);
-      const info = subtreeInfo(ix.tree.children, ix.byId, matches);
-      const t0 = performance.now();
-      expect(findPath(order, info, `n${N - 1}`)).toEqual(ids.slice(0, N - 1));
+      const info = subtreeInfo(ix.tree.children, ix.byId);
+      expect(info("n0")).toEqual({ descCount: N - 1, attention: "danger" });
+      expect(info(`n${N - 1}`)).toEqual({ descCount: 0, attention: null });
       expect(performance.now() - t0).toBeLessThan(1000);
     });
   }
@@ -473,53 +471,5 @@ describe("deep chains", () => {
     const { rows, truncated } = run(buildIndex(chain("child")), { maxRows: 5000 });
     expect(truncated).toBe(true);
     expect(rows).toHaveLength(5000);
-  });
-});
-
-describe("findPath", () => {
-  const setup = (resp: IssuesResponse, filters = defaultFilters()) => {
-    const ix = buildIndex(resp);
-    const matches = new Set(ix.items.filter((i) => passesFilters(i, filters)).map((i) => i.id));
-    return { ix, order: makeTreeOrder(ix.tree, ix.byId, compare), info: subtreeInfo(ix.tree.children, ix.byId, matches) };
-  };
-
-  it("returns the ancestors of the first placement in display order", () => {
-    const { order, info } = setup(fx);
-    expect(findPath(order, info, "fx-epic")).toEqual([]);
-    expect(findPath(order, info, "fx-a")).toEqual(["fx-epic"]);
-    // fx-b sits under fx-a (inside fx-epic, which sorts first) and under fx-x
-    expect(findPath(order, info, "fx-b")).toEqual(["fx-epic", "fx-a"]);
-    expect(findPath(order, info, "fx-x")).toEqual(["fx-epic2"]);
-    expect(findPath(order, info, "fx-cy2")).toEqual(["fx-cy1"]);
-  });
-
-  it("expanding the path makes the row render", () => {
-    const { ix, order, info } = setup(fx);
-    const path = new Set(findPath(order, info, "fx-b"));
-    const matches = new Set(ix.items.map((i) => i.id));
-    const { rows } = flattenTree({
-      roots: ix.tree.roots,
-      children: ix.tree.children,
-      byId: ix.byId,
-      matches,
-      isExpanded: (id) => path.has(id),
-      compare,
-      order,
-      info,
-    });
-    expect(shape(rows)).toContain("fx-b");
-  });
-
-  it("is null for an id that is not in the visible tree", () => {
-    const { order, info } = setup(fx, { ...defaultFilters(), type: ["bug"] });
-    expect(findPath(order, info, "fx-a")).toBeNull();
-    expect(findPath(order, info, "nope")).toBeNull();
-    expect(findPath(order, info, "fx-found")).toEqual([]);
-  });
-
-  it("terminates on cycles", () => {
-    const resp = mkResponse([mkItem("p"), mkItem("q"), mkItem("r")], ["p"], { p: [["q", "block"]], q: [["p", "block"], ["r", "child"]] });
-    const { order, info } = setup(resp);
-    expect(findPath(order, info, "r")).toEqual(["p", "q"]);
   });
 });

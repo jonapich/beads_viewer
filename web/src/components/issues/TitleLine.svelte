@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
   import type { ListItem } from "../../lib/api/types";
   import { deferPillOf } from "../../lib/issues/deferred";
   import { highlight } from "../../lib/issues/highlight";
@@ -16,14 +15,12 @@
     muted?: boolean;
     /** The page's refresh time, for the "deferred" pill's date. */
     now?: number;
-    /** Flat results: the search text to mark in the title. */
+    /** The search text to mark in the title. */
     query?: string;
-    /** Flat results: a second line under the title (the breadcrumb). */
-    below?: Snippet;
     onpeek: (id: string) => void;
   }
 
-  let { item, index, row, muted = false, now = Date.now(), query = "", below, onpeek }: Props = $props();
+  let { item, index, row, muted = false, now = Date.now(), query = "", onpeek }: Props = $props();
 
   const segments = $derived(highlight(item.title, query));
 
@@ -65,7 +62,6 @@
       {/if}
     {/if}
   </span>
-  {#if below}{@render below()}{/if}
 </span>
 
 <style>

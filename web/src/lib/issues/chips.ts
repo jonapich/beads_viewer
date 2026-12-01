@@ -1,6 +1,6 @@
 import { isDefaultFilters, type ListFilters, type StateFilter } from "./filter";
 
-/** The chips on the filter bar. "Without epic" is a plain checkbox beside them, not a chip. */
+/** The chips on the filter bar. */
 export type FilterKey = "state" | "priority" | "type" | "label";
 
 export const FILTER_KEYS: readonly FilterKey[] = ["state", "priority", "type", "label"];
@@ -81,12 +81,6 @@ export function showClearFilters(f: ListFilters): boolean {
 
 export function toggleValue<T>(values: readonly T[], v: T): T[] {
   return values.includes(v) ? values.filter((x) => x !== v) : [...values, v];
-}
-
-/** Flips "Without epic"; off removes the key so a default filter set stays equal to defaultFilters(). */
-export function toggleNoEpic(f: ListFilters): ListFilters {
-  const { noEpic, ...rest } = f;
-  return noEpic ? rest : { ...rest, noEpic: true };
 }
 
 const NOT_KEY = { priority: "notPriority", type: "notType", label: "notLabel" } as const;

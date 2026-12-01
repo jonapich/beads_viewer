@@ -107,7 +107,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
 export { expect };
 
-/** The list row of an issue (tree or flat). */
+/** The list row of an issue (only the rows that are on screen: a collapsed row's children are not rendered). */
 export function row(page: Page, id: string): Locator {
   return page.locator(`[data-row][data-id="${id}"]`);
 }
