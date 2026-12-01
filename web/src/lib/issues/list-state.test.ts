@@ -111,6 +111,25 @@ describe("IssueListState.hydrate", () => {
     expect([...s.expanded]).toEqual(["e"]);
   });
 
+  it("opens a follow-up with a disputed source even when remembered expansion left it closed", () => {
+    const fx = buildIndex(
+      mkResponse(
+        [mkItem("e"), mkItem("fu", { parent_id: "e" }), mkItem("src", { status: "closed", signoff: "handed_off", signoff_resolved_by: "fu" })],
+        ["e"],
+        { e: ["fu"], fu: [["src", "resolves"]] },
+      ),
+    );
+    const s = new IssueListState();
+    s.hydrate({ ...args(""), tree: fx.tree, byId: fx.byId, prefs: { expanded: ["e"], sort: "triage" } });
+    expect(s.isExpanded("fu")).toBe(true);
+    expect(s.isExpanded("e")).toBe(true);
+    s.toggle("fu");
+    expect(s.isExpanded("fu")).toBe(false);
+    const d = new IssueListState();
+    d.hydrate({ ...args(""), tree: fx.tree, byId: fx.byId });
+    expect(d.isExpanded("fu")).toBe(true);
+  });
+
   it("falls back to the remembered sort", () => {
     const s = new IssueListState();
     s.hydrate(args("", { prefs: { expanded: [], sort: "triage" } }));

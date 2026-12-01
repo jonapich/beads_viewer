@@ -399,9 +399,19 @@ export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boole
   return { rows, truncated };
 }
 
-/** The roots that have children: what is open when nothing has been stored. */
+/**
+ * The follow-ups that carry a handed-off source (a "resolves" edge among their children). They
+ * open on load, so the disputed source is never left behind a collapsed caret.
+ */
+export function resolverIds(tree: ListTree): Set<string> {
+  return new Set(Object.keys(tree.children).filter((id) => kidsOf(tree.children, id).some((e) => edgeKindOf(e.kind) === "resolves")));
+}
+
+/** The roots that have children, plus every follow-up with a disputed source: what is open when nothing has been stored. */
 export function defaultExpanded(tree: ListTree): Set<string> {
-  return new Set(tree.roots.filter((id) => kidsOf(tree.children, id).length > 0));
+  const open = new Set(tree.roots.filter((id) => kidsOf(tree.children, id).length > 0));
+  for (const id of resolverIds(tree)) open.add(id);
+  return open;
 }
 
 /** Every node that has children, for Expand all. */

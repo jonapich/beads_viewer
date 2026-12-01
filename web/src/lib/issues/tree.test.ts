@@ -4,7 +4,7 @@ import type { IssuesResponse, ListItem } from "../api/types";
 import { defaultFilters, passesFilters, type ListFilters } from "./filter";
 import { buildIndex, type IssueIndex } from "./model";
 import { comparator } from "./sort";
-import { defaultExpanded, findPath, flattenTree, idsWithKids, makeTreeOrder, subtreeInfo, type TreeRow } from "./tree";
+import { defaultExpanded, findPath, flattenTree, idsWithKids, makeTreeOrder, resolverIds, subtreeInfo, type TreeRow } from "./tree";
 import { mkItem, mkResponse } from "./test-helpers";
 
 const fx: IssuesResponse = fixture;
@@ -229,6 +229,23 @@ describe("handed-off sources under their follow-up", () => {
     // No resolves edge: the server left src under its parent because "ghost" is not listed.
     const resp = mkResponse([mkItem("e"), handed("src", "ghost", { parent_id: "e" })], ["e"], { e: ["src"] });
     expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), state: "closed" } }).rows)).toEqual(["e", "src"]);
+  });
+
+  it("opens a nested follow-up by default so its disputed source is visible, not behind a collapsed caret", () => {
+    // fu is not a root (it sits under an epic) and has only a "resolves" kid: a plain default left it collapsed.
+    const resp = mkResponse(
+      [mkItem("epic", { issue_type: "epic" }), mkItem("fu", { parent_id: "epic" }), handed("src", "fu"), mkItem("plain", { parent_id: "epic" }), mkItem("pk", { parent_id: "plain" })],
+      ["epic"],
+      { epic: ["fu", "plain"], fu: [["src", "resolves"]], plain: ["pk"] },
+    );
+    const ix = buildIndex(resp);
+    const open = defaultExpanded(ix.tree);
+    expect(open).toEqual(new Set(["epic", "fu"]));
+    expect(resolverIds(ix.tree)).toEqual(new Set(["fu"]));
+    const rows = run(ix, { expanded: open }).rows;
+    expect(shape(rows)).toEqual(["epic", "fu", "src", "plain"]);
+    expect(rows[1]).toMatchObject({ hasKids: true, expanded: true });
+    expect(rows[3]).toMatchObject({ hasKids: true, expanded: false });
   });
 
   it("findPath reaches a dimmed source through its follow-up", () => {

@@ -5,6 +5,7 @@
   import { awaitsSignoff, canAnswer, displayStatus, type IssueIndex } from "../../lib/issues/model";
   import type { PeekSection } from "../../lib/issues/peek";
   import { ago, triageText } from "../../lib/issues/present";
+  import DisputedBadge from "./DisputedBadge.svelte";
   import LabelChips from "./LabelChips.svelte";
   import PriorityPill from "./PriorityPill.svelte";
   import RowMenuButton from "./RowMenuButton.svelte";
@@ -49,6 +50,7 @@
   </div>
   <div class="rl2">
     <span class="c-id" title={item.id}>{#each idSegments as s, i (i)}{#if s.m}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}</span>
+<DisputedBadge {item} />
     {#if attention}
       <button type="button" class="att" data-kind={attention === "Sign off" ? "sign" : "answer"} onclick={() => onpeek(item.id, attention === "Sign off" ? "signoff" : "answer")}>{attention}</button>
     {/if}

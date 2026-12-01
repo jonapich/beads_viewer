@@ -10,7 +10,7 @@ import {
 import type { Prefs } from "./persist";
 import type { PeekSection } from "./peek";
 import type { SortKey } from "./sort";
-import { defaultExpanded } from "./tree";
+import { defaultExpanded, resolverIds } from "./tree";
 import type { UrlState } from "./url";
 
 export interface HydrateArgs {
@@ -63,7 +63,11 @@ export class IssueListState {
    */
   hydrate(a: HydrateArgs): void {
     this.applyUrl(a.url, a.prefs?.sort ?? null);
-    this.expanded = a.prefs ? new Set(a.prefs.expanded.filter((id) => a.byId.has(id))) : defaultExpanded(a.tree);
+    // Remembered expansion still opens every follow-up with a disputed source (a collapse of
+    // one lasts for the visit), so the source is never hidden behind a stale collapsed caret.
+    this.expanded = a.prefs
+      ? new Set([...a.prefs.expanded.filter((id) => a.byId.has(id)), ...[...resolverIds(a.tree)].filter((id) => a.byId.has(id))])
+      : defaultExpanded(a.tree);
     this.pruneCollapsed = new Set();
     this.hydrated = true;
   }

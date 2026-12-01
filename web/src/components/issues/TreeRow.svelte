@@ -4,6 +4,7 @@
   import { ago, triageText } from "../../lib/issues/present";
   import type { PeekSection } from "../../lib/issues/peek";
   import type { IssueRow } from "../../lib/issues/tree";
+  import DisputedBadge from "./DisputedBadge.svelte";
   import LabelChips from "./LabelChips.svelte";
   import PriorityPill from "./PriorityPill.svelte";
   import RowMenuButton from "./RowMenuButton.svelte";
@@ -83,6 +84,7 @@
   </div>
   <div class="rl2">
     <span class="c-id" class:dim={row.context} title={item.id}>{item.id}</span>
+<DisputedBadge {item} />
     {#if attention}
       <button type="button" class="att" data-kind={attention === "Sign off" ? "sign" : "answer"} onclick={() => onpeek(item.id, attention === "Sign off" ? "signoff" : "answer")}>{attention}</button>
     {/if}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../api/__fixtures__/issues-tree.json";
 import type { IssuesResponse } from "../api/types";
-import { AWAITING_LABELS, awaitsSignoff, buildIndex, canAnswer, displayStatus, isBlockedAny, needsAnswer } from "./model";
+import { AWAITING_LABELS, awaitsSignoff, buildIndex, canAnswer, disputedMarker, displayStatus, isBlockedAny, isDisputed, needsAnswer } from "./model";
 import { mkItem, mkResponse } from "./test-helpers";
 
 const fx: IssuesResponse = fixture;
@@ -73,6 +73,17 @@ describe("write gating helpers", () => {
       expect(awaitsSignoff(mkItem("a", { status: "closed", signoff }))).toBe(false);
     }
     expect(awaitsSignoff(mkItem("a", { status: "in_progress", signoff: "pending" }))).toBe(false);
+  });
+
+  it("disputedMarker: a row marker for a disputed or handed-off sign-off, nothing for the other states", () => {
+    expect(disputedMarker(mkItem("a", { status: "closed", signoff: "disputed" }))).toBe("Disputed");
+    expect(disputedMarker(mkItem("a", { status: "closed", signoff: "handed_off", signoff_resolved_by: "fu-1" }))).toBe("Disputed → fu-1");
+    expect(disputedMarker(mkItem("a", { status: "closed", signoff: "handed_off" }))).toBe("Disputed");
+    expect(isDisputed(mkItem("a", { signoff: "handed_off" }))).toBe(true);
+    for (const signoff of ["pending", "approved", "waived", "none", undefined]) {
+      expect(disputedMarker(mkItem("a", { status: "closed", signoff }))).toBeNull();
+      expect(isDisputed(mkItem("a", { signoff }))).toBe(false);
+    }
   });
 
   it("lists the awaiting labels, one per desk question tab", () => {

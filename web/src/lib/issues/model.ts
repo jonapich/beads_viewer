@@ -82,6 +82,17 @@ export function awaitsSignoff(item: Pick<ListItem, "status" | "signoff">): boole
   return item.status === "closed" && item.signoff === "pending";
 }
 
+/** The sign-off was disputed (still disputed, or handed off to a follow-up that has not resolved it yet). */
+export function isDisputed(item: Pick<ListItem, "signoff">): boolean {
+  return item.signoff === "disputed" || item.signoff === "handed_off";
+}
+
+/** The row marker for a disputed sign-off: "Disputed", or "Disputed → <follow-up>" once handed off; null when not disputed. */
+export function disputedMarker(item: Pick<ListItem, "signoff" | "signoff_resolved_by">): string | null {
+  if (!isDisputed(item)) return null;
+  return item.signoff === "handed_off" && item.signoff_resolved_by ? `Disputed → ${item.signoff_resolved_by}` : "Disputed";
+}
+
 /**
  * An open issue labelled with one of AWAITING_LABELS, so the Answer action
  * applies. The server sends no decision for a closed issue, and an answer would be
