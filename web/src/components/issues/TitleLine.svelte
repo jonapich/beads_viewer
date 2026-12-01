@@ -70,7 +70,7 @@
 
 <style>
   .c-title {
-    order: 5;
+    order: 6;
     flex: 1;
     min-width: 0;
     display: flex;

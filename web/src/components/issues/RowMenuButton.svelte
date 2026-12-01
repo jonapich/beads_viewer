@@ -35,7 +35,7 @@
 
 <style>
   .menu {
-    order: 13;
+    order: 11;
     flex: none;
     width: 28px;
     height: 28px;

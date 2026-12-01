@@ -222,9 +222,11 @@
   let pop = $state.raw<Pop | null>(null);
   const popItem = $derived(pop && index ? index.byId.get(pop.id) : undefined);
 
-  // The popover goes with its issue (it left the tracker) and with write access.
+  // The popover goes with its issue (it left the tracker) and with write access, except a flat
+  // row's menu, which also holds "Show in tree" and so opens on a read-only tracker too.
+  const popAllowed = $derived(writes || (pop?.kind === "menu" && pop.from === "row" && list.mode === "flat"));
   $effect(() => {
-    if (pop && (!popItem || !writes)) pop = null;
+    if (pop && (!popItem || !popAllowed)) pop = null;
   });
 
   function togglePop(kind: Pop["kind"], id: string, el: HTMLElement, from: Pop["from"], rowKey = ""): void {
@@ -478,13 +480,20 @@
       prioOpen={pop?.from === "drawer" && pop.id === list.peek}
     />
   {/if}
-  {#if pop && popItem && writes}
+  {#if pop && popItem && popAllowed}
     {#key `${pop.kind}:${pop.id}:${pop.from}`}
     <RowActionsPopover
       kind={pop.kind}
       item={popItem}
       anchor={pop.anchor}
       {writes}
+      onreveal={pop.kind === "menu" && pop.from === "row" && list.mode === "flat"
+        ? () => {
+            const id = popItem.id;
+            void closePop(false);
+            void reveal(id);
+          }
+        : undefined}
       onclose={(restore) => void closePop(restore)}
       onpriority={(p) => {
         const id = popItem.id;

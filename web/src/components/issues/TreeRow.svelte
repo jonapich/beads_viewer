@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ListItem } from "../../lib/api/types";
   import { awaitsSignoff, canAnswer, displayStatus, type IssueIndex } from "../../lib/issues/model";
-  import { ago, triageText } from "../../lib/issues/present";
+  import { ago } from "../../lib/issues/present";
   import type { PeekSection } from "../../lib/issues/peek";
   import type { IssueRow } from "../../lib/issues/tree";
   import DisputedBadge from "./DisputedBadge.svelte";
@@ -84,13 +84,12 @@
   </div>
   <div class="rl2">
     <span class="c-id" class:dim={row.context} title={item.id}>{item.id}</span>
-<DisputedBadge {item} />
+    <PriorityPill priority={item.priority} {busy} expanded={popKind === "prio"} disabled={!writes} onpick={(el) => onprio(item.id, el)} />
+    <DisputedBadge {item} />
     {#if attention}
       <button type="button" class="att" data-kind={attention === "Sign off" ? "sign" : "answer"} onclick={() => onpeek(item.id, attention === "Sign off" ? "signoff" : "answer")}>{attention}</button>
     {/if}
     <LabelChips labels={item.labels} />
-    <PriorityPill priority={item.priority} {busy} expanded={popKind === "prio"} disabled={!writes} onpick={(el) => onprio(item.id, el)} />
-    <span class="c-tri" class:dash={item.triage_score === undefined} title="Triage score">{triageText(item.triage_score)}</span>
     <span class="c-upd" title="Updated">{ago(item.updated_at, now)}</span>
     <RowMenuButton id={item.id} {busy} expanded={popKind === "menu"} disabled={!writes} onmenu={(el) => onmenu(item.id, el)} />
   </div>
@@ -204,8 +203,13 @@
   .c-id.dim {
     opacity: 0.7;
   }
+  /* Left to right: indent/connector (1), caret (2), status glyph (3), id (4), priority (5), title
+     with its info tags (6), disputed badge (7), Answer / Sign off (8), labels (9), age (10), "..." (11). */
+  .row :global(.pp) {
+    order: 5;
+  }
   .att {
-    order: 6;
+    order: 8;
     flex: none;
     height: 20px;
     padding: 0 8px;
@@ -225,20 +229,8 @@
     color: var(--warning);
     border-color: var(--warning);
   }
-  .c-tri {
-    order: 10;
-    width: 64px;
-    flex: none;
-    text-align: right;
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-  }
-  .c-tri.dash {
-    color: var(--text-faint);
-  }
   .c-upd {
-    order: 11;
+    order: 10;
     display: none;
     width: 56px;
     flex: none;
@@ -257,14 +249,9 @@
     font-size: var(--text-xs);
     color: var(--text-faint);
   }
-  @container list (max-width: 559px) {
-    .c-tri {
-      display: none;
-    }
-  }
 
   /* Narrow lists (the scroller is under 560px, see lib/issues/rows.ts): a fixed-height two-line
-     row. Line 1: caret, glyph, one-line title. Line 2: id, attention chip, priority. */
+     row. Line 1: caret, glyph, one-line title. Line 2: id, priority, attention chip. */
   .row.narrow {
     display: block;
     padding: 4px 8px 0;

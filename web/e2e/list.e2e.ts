@@ -29,7 +29,29 @@ test.describe("issue list", () => {
     await expect(page.getByRole("button", { name: "Expand all" })).toHaveCount(0);
   });
 
-  test("the state filter shows and hides closed issues", async ({ page, tracker: { ids } }) => {
+  test("a row reads status, id, priority, title, then labels and age, with no triage score or Show in tree button", async ({ page, tracker: { ids } }) => {
+    await page.getByRole("button", { name: "Flat" }).click();
+    const r = row(page, ids.deskB);
+    await expect(r).toBeVisible();
+    await expect(r.locator(".c-tri")).toHaveCount(0);
+    await expect(r.getByRole("button", { name: "Show in tree" })).toHaveCount(0);
+    // x-positions: id, then priority, then title (age is only shown on a wide list).
+    const x = async (sel: string) => (await r.locator(sel).first().boundingBox())!.x;
+    expect(await x(".c-id")).toBeLessThan(await x(".pp"));
+    expect(await x(".pp")).toBeLessThan(await x(".t-btn"));
+    // Labels are not capped at two: no "+N" while the column has room for what this issue has.
+    await expect(r.locator(".lbl", { hasText: "needs-decision" })).toBeVisible();
+  });
+
+  test("a flat row's ... menu has Show in tree, which switches to the tree on that row", async ({ page, tracker: { ids } }) => {
+    await page.getByRole("button", { name: "Flat" }).click();
+    await row(page, ids.payform).getByRole("button", { name: `Actions for ${ids.payform}` }).click();
+    await page.getByRole("dialog", { name: `Actions for ${ids.payform}` }).getByRole("button", { name: "Show in tree" }).click();
+    await expect(page.getByRole("button", { name: "Tree" })).toHaveAttribute("aria-pressed", "true");
+    await expect(row(page, ids.payform)).toBeVisible();
+  });
+
+  test("the state filter shows and hides closed issues",async ({ page, tracker: { ids } }) => {
     // Active (the default) leaves out closed issues that need no sign-off.
     await expect(row(page, ids.bug)).toBeVisible();
     await expect(row(page, ids.oldtask)).toBeHidden();

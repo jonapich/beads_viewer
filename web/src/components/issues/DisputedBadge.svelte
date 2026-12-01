@@ -18,7 +18,7 @@
 
 <style>
   .disputed {
-    order: 5;
+    order: 7;
     flex: 0 1 auto;
     min-width: 0;
     max-width: 240px;

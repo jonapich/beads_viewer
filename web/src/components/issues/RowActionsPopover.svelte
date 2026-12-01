@@ -20,9 +20,14 @@
     ondispute: () => void;
     /** Opens the drawer at the answer form. */
     onanswer: () => void;
+    /**
+     * Flat list rows: adds "Show in tree" to the menu. Needs no write access, so on a read-only
+     * tracker it is the only thing the menu holds.
+     */
+    onreveal?: () => void;
   }
 
-  let { kind, item, anchor, writes, onclose, onpriority, oncandidate, onapprove, ondispute, onanswer }: Props = $props();
+  let { kind, item, anchor, writes, onclose, onpriority, oncandidate, onapprove, ondispute, onanswer, onreveal }: Props = $props();
 
   const st = $derived(actionState(item, writes));
 
@@ -125,6 +130,11 @@
 </script>
 
 <div class="pop" id="row-actions-pop" role="dialog" aria-label="Actions for {item.id}" tabindex="-1" onkeydown={onKeyDown} onfocusout={onFocusOut} bind:this={el}>
+  {#if kind === "menu" && onreveal}
+    <button type="button" class="opt" data-reveal onclick={() => onreveal()}>Show in tree</button>
+  {/if}
+  {#if writes || kind === "prio"}
+  {#if kind === "menu" && onreveal}<hr />{/if}
   <div class="hd">{kind === "prio" ? `Priority of ${item.id}` : "Priority"}</div>
   <div class="pills">
     {#each [0, 1, 2, 3, 4] as p (p)}
@@ -140,7 +150,8 @@
       >
     {/each}
   </div>
-  {#if kind === "menu"}
+  {/if}
+  {#if kind === "menu" && writes}
     <hr />
     <button type="button" class="opt" disabled={!st.closeCandidate} onclick={() => oncandidate(!st.isCandidate)}>
       {st.isCandidate ? "Remove close-candidate" : "Mark close-candidate"}
