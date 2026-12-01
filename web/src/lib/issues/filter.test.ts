@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   defaultFilters,
+  hasEpicAncestor,
   isDefaultFilters,
   isTriggered,
   nextModePick,
@@ -59,6 +60,67 @@ describe("passesFilters", () => {
     expect(passesFilters(item, f({ label: ["z"] }))).toBe(false);
     expect(passesFilters(item, f({ type: ["bug"], label: ["x"] }))).toBe(true);
     expect(passesFilters(item, f({ type: ["bug"], label: ["z"] }))).toBe(false);
+  });
+});
+
+describe("Epic: none", () => {
+  const byIdOf = (...items: ReturnType<typeof mkItem>[]) => new Map(items.map((i) => [i.id, i]));
+  const none: ListFilters = { ...defaultFilters(), noEpic: true };
+
+  const epic = mkItem("e", { issue_type: "epic" });
+  const child = mkItem("c", { parent_id: "e" });
+  const grandchild = mkItem("g", { parent_id: "c" });
+  const orphan = mkItem("o");
+  const taskParent = mkItem("tp");
+  const taskUnderTask = mkItem("tt", { parent_id: "tp" });
+  const byId = byIdOf(epic, child, grandchild, orphan, taskParent, taskUnderTask);
+  const shown = (i: ReturnType<typeof mkItem>) => passesFilters(i, none, undefined, byId);
+
+  it("is off by default and does not make the default set non-default", () => {
+    expect(isDefaultFilters(defaultFilters())).toBe(true);
+    expect(isDefaultFilters(none)).toBe(false);
+    expect(passesFilters(child, defaultFilters(), undefined, byId)).toBe(true);
+  });
+
+  it("hides a task directly under an epic", () => {
+    expect(hasEpicAncestor(child, byId)).toBe(true);
+    expect(shown(child)).toBe(false);
+  });
+
+  it("walks ancestors: a task under a task under an epic is in the epic", () => {
+    expect(hasEpicAncestor(grandchild, byId)).toBe(true);
+    expect(shown(grandchild)).toBe(false);
+  });
+
+  it("shows an orphan task, and a task whose ancestors are all non-epics", () => {
+    expect(shown(orphan)).toBe(true);
+    expect(shown(taskParent)).toBe(true);
+    expect(shown(taskUnderTask)).toBe(true);
+  });
+
+  it("hides epics themselves, even a top-level one or one nested in another epic", () => {
+    expect(shown(epic)).toBe(false);
+    const outer = mkItem("outer", { issue_type: "epic" });
+    const inner = mkItem("inner", { issue_type: "epic", parent_id: "outer" });
+    expect(passesFilters(outer, none, undefined, byIdOf(outer, inner))).toBe(false);
+    expect(passesFilters(inner, none, undefined, byIdOf(outer, inner))).toBe(false);
+  });
+
+  it("survives a parent cycle and an unresolved parent", () => {
+    const a = mkItem("a", { parent_id: "b" });
+    const b = mkItem("b", { parent_id: "a" });
+    expect(hasEpicAncestor(a, byIdOf(a, b))).toBe(false);
+    expect(hasEpicAncestor(mkItem("x", { parent_id: "missing" }), byId)).toBe(false);
+  });
+
+  it("combines with the State filter: Active still hides a closed issue", () => {
+    const closedOrphan = mkItem("co", { status: "closed" });
+    expect(passesFilters(closedOrphan, none, undefined, byId)).toBe(false);
+    expect(passesFilters(closedOrphan, { ...none, state: "closed" }, undefined, byId)).toBe(true);
+  });
+
+  it("triggers the flat list like any other filter", () => {
+    expect(isTriggered("", none)).toBe(true);
   });
 });
 

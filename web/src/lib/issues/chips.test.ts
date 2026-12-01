@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipText, facetOptions, showClearFilters, toggleValue } from "./chips";
+import { chipText, facetOptions, showClearFilters, toggleNoEpic, toggleValue } from "./chips";
 import { defaultFilters, type ListFilters } from "./filter";
 
 const f = (over: Partial<ListFilters>): ListFilters => ({ ...defaultFilters(), ...over });
@@ -29,6 +29,15 @@ describe("filters helpers", () => {
     expect(showClearFilters(defaultFilters())).toBe(false);
     expect(showClearFilters(f({ state: "all" }))).toBe(true);
     expect(showClearFilters(f({ label: ["x"] }))).toBe(true);
+  });
+
+  it("shows the Epic chip as none when on, and flips it with toggleNoEpic", () => {
+    expect(chipText("epic", defaultFilters())).toEqual({ name: "Epic", value: "", on: false });
+    expect(chipText("epic", f({ noEpic: true }))).toEqual({ name: "Epic", value: "none", on: true });
+    const on = toggleNoEpic(defaultFilters());
+    expect(on.noEpic).toBe(true);
+    expect(showClearFilters(on)).toBe(true);
+    expect(toggleNoEpic(on)).toEqual(defaultFilters());
   });
 
   it("toggles a value immutably", () => {

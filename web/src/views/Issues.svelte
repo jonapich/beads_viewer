@@ -162,7 +162,7 @@
     // A query with no ranking yet (first request in flight, too long, failed) matches nothing.
     if (hasQuery && list.rank === null) return out;
     for (const it of index.items) {
-      if (passesFilters(it, list.filters, list.sticky) && (!hasQuery || list.rank?.has(it.id))) out.add(it.id);
+      if (passesFilters(it, list.filters, list.sticky, index.byId) && (!hasQuery || list.rank?.has(it.id))) out.add(it.id);
     }
     return out;
   });

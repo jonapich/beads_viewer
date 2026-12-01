@@ -26,6 +26,16 @@ describe("toQuery", () => {
   });
 });
 
+describe("epic=none", () => {
+  it("is written and read back, and absent when off", () => {
+    const on: UrlState = { ...base(), filters: { ...defaultFilters(), noEpic: true } };
+    expect(toQuery(on).toString()).toBe("epic=none");
+    expect(fromQuery(new URLSearchParams("epic=none"))).toEqual(on);
+    expect(fromQuery(new URLSearchParams("epic=other")).filters.noEpic).toBeUndefined();
+    expect(toQuery(base()).has("epic")).toBe(false);
+  });
+});
+
 describe("fromQuery", () => {
   it("round-trips", () => {
     const cases: UrlState[] = [

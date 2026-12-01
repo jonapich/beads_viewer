@@ -22,6 +22,7 @@ export function toQuery(s: UrlState): URLSearchParams {
   for (const n of [...s.filters.priority].sort((a, b) => a - b)) p.append("p", String(n));
   for (const t of s.filters.type) p.append("type", t);
   for (const l of s.filters.label) p.append("label", l);
+  if (s.filters.noEpic) p.set("epic", "none");
   if (s.sortPick !== null) p.set("sort", s.sortPick);
   if (s.modePick !== null) p.set("mode", s.modePick);
   if (s.peek) p.set("peek", s.peek);
@@ -43,6 +44,8 @@ export function fromQuery(p: URLSearchParams): UrlState {
   ].sort((a, b) => a - b);
   filters.type = [...new Set(p.getAll("type").filter((v) => v !== ""))];
   filters.label = [...new Set(p.getAll("label").filter((v) => v !== ""))];
+
+  if (p.get("epic") === "none") filters.noEpic = true;
 
   const sort = p.get("sort");
   const mode = p.get("mode");

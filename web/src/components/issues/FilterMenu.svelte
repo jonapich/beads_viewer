@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { facetOptions, FILTER_NAMES, STATE_LABELS, toggleValue, type FilterKey } from "../../lib/issues/chips";
+  import { facetOptions, FILTER_NAMES, STATE_LABELS, toggleNoEpic, toggleValue, type FilterKey } from "../../lib/issues/chips";
   import { STATE_FILTERS, type ListFilters, type StateFilter } from "../../lib/issues/filter";
   import type { Facets } from "../../lib/issues/model";
 
@@ -54,6 +54,15 @@
         P{p}
       </label>
     {/each}
+  {:else if filterKey === "epic"}
+    <label class="opt">
+      <input
+        type="checkbox"
+        checked={!!filters.noEpic}
+        onchange={() => onchange(toggleNoEpic(filters))}
+      />
+      None (not under an epic)
+    </label>
   {:else}
     {#if searchable}
       <input
