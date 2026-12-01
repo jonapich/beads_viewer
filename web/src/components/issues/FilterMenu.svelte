@@ -1,5 +1,14 @@
 <script lang="ts">
-  import { facetOptions, FILTER_NAMES, STATE_LABELS, toggleNoEpic, toggleValue, type FilterKey } from "../../lib/issues/chips";
+  import {
+    facetMode,
+    facetOptions,
+    FILTER_NAMES,
+    STATE_LABELS,
+    toggleExclude,
+    toggleInclude,
+    type FacetKey,
+    type FilterKey,
+  } from "../../lib/issues/chips";
   import { STATE_FILTERS, type ListFilters, type StateFilter } from "../../lib/issues/filter";
   import type { Facets } from "../../lib/issues/model";
 
@@ -10,22 +19,53 @@
     onchange: (f: ListFilters) => void;
   }
 
+  /** One pickable value of a facet: a checkbox to include it, a button to exclude it. */
+  interface Row {
+    value: string | number;
+    label: string;
+    count: number | null;
+    included: boolean;
+    excluded: boolean;
+  }
+
   let { filterKey, filters, facets, onchange }: Props = $props();
 
   let search = $state("");
 
   const searchable = $derived(filterKey === "label");
-  const options = $derived(
-    filterKey === "type"
-      ? facetOptions(facets.types, filters.type, "")
-      : filterKey === "label"
-        ? facetOptions(facets.labels, filters.label, search)
-        : [],
-  );
+  const rows = $derived.by((): Row[] => {
+    if (filterKey === "priority") {
+      return [0, 1, 2, 3, 4].map((p) => {
+        const m = facetMode(filters, "priority", p);
+        return { value: p, label: `P${p}`, count: null, included: m === "include", excluded: m === "exclude" };
+      });
+    }
+    if (filterKey === "type") {
+      return facetOptions(facets.types, filters.type, "", filters.notType).map((o) => ({
+        value: o.value,
+        label: o.label,
+        count: o.count,
+        included: o.selected,
+        excluded: o.excluded,
+      }));
+    }
+    if (filterKey === "label") {
+      return facetOptions(facets.labels, filters.label, search, filters.notLabel).map((o) => ({
+        value: o.value,
+        label: o.label,
+        count: o.count,
+        included: o.selected,
+        excluded: o.excluded,
+      }));
+    }
+    return [];
+  });
 
-  function toggle(value: string): void {
-    if (filterKey === "type") onchange({ ...filters, type: toggleValue(filters.type, value) });
-    else if (filterKey === "label") onchange({ ...filters, label: toggleValue(filters.label, value) });
+  function include(value: string | number): void {
+    onchange(toggleInclude(filters, filterKey as FacetKey, value));
+  }
+  function exclude(value: string | number): void {
+    onchange(toggleExclude(filters, filterKey as FacetKey, value));
   }
 </script>
 
@@ -43,26 +83,6 @@
         {STATE_LABELS[s]}
       </label>
     {/each}
-  {:else if filterKey === "priority"}
-    {#each [0, 1, 2, 3, 4] as p (p)}
-      <label class="opt">
-        <input
-          type="checkbox"
-          checked={filters.priority.includes(p)}
-          onchange={() => onchange({ ...filters, priority: toggleValue(filters.priority, p).sort((a, b) => a - b) })}
-        />
-        P{p}
-      </label>
-    {/each}
-  {:else if filterKey === "epic"}
-    <label class="opt">
-      <input
-        type="checkbox"
-        checked={!!filters.noEpic}
-        onchange={() => onchange(toggleNoEpic(filters))}
-      />
-      None (not under an epic)
-    </label>
   {:else}
     {#if searchable}
       <input
@@ -74,18 +94,28 @@
         bind:value={search}
       />
     {/if}
-    {#each options as o (o.value)}
-      <label class="opt">
-        <input type="checkbox" checked={o.selected} onchange={() => toggle(o.value)} />
-        <span class="name">{o.label}</span>
-        <span class="cnt">{o.count}</span>
-      </label>
+    {#each rows as r (r.value)}
+      <div class="row" class:excluded={r.excluded}>
+        <label class="opt">
+          <input type="checkbox" checked={r.included} onchange={() => include(r.value)} />
+          <span class="name">{r.label}</span>
+          {#if r.count !== null}<span class="cnt">{r.count}</span>{/if}
+        </label>
+        <button
+          type="button"
+          class="exc"
+          data-exclude={r.value}
+          aria-pressed={r.excluded}
+          aria-label="Exclude {r.label}"
+          title={r.excluded ? "Excluded: click to stop excluding" : "Exclude this value"}
+          onclick={() => exclude(r.value)}>&minus;</button
+        >
+      </div>
     {:else}
       <p class="none">Nothing to pick</p>
     {/each}
   {/if}
 </div>
-
 <style>
   .pop {
     position: absolute;
@@ -101,6 +131,39 @@
     max-width: min(320px, calc(100vw - 16px));
     max-height: 340px;
     overflow: auto;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+  }
+  .row .opt {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .row.excluded .name {
+    text-decoration: line-through;
+    color: var(--text-faint);
+  }
+  .exc {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-left: 4px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-faint);
+    font-size: var(--text-sm);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .exc:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+  .exc[aria-pressed="true"] {
+    border-color: var(--danger);
+    color: var(--danger);
   }
   .opt {
     display: flex;

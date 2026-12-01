@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chipText, FILTER_KEYS, showClearFilters, type FilterKey } from "../../lib/issues/chips";
+  import { chipParts, chipText, FILTER_KEYS, showClearFilters, toggleNoEpic, type FilterKey } from "../../lib/issues/chips";
   import type { ListFilters } from "../../lib/issues/filter";
   import type { Facets } from "../../lib/issues/model";
   import FilterMenu from "./FilterMenu.svelte";
@@ -41,6 +41,7 @@
 <div class="tb2" bind:this={root}>
   {#each FILTER_KEYS as key (key)}
     {@const c = chipText(key, filters)}
+    {@const parts = chipParts(key, filters)}
     <div class="wrap">
       <button
         type="button"
@@ -51,13 +52,18 @@
         aria-expanded={open === key}
         onclick={() => (open = open === key ? null : key)}
       >
-        {c.name}{c.value !== "" ? `: ${c.value}` : ""} <span class="car" aria-hidden="true">▾</span>
+        {c.name}{c.value !== "" ? ": " : ""}{#each parts as part, i (i)}{part.sep}{#if part.excluded}<s class="not" title="Excluded">{part.text}</s>{:else}{part.text}{/if}{/each}
+        <span class="car" aria-hidden="true">▾</span>
       </button>
       {#if open === key}
         <FilterMenu filterKey={key} {filters} {facets} {onchange} />
       {/if}
     </div>
   {/each}
+  <label class="chk">
+    <input type="checkbox" checked={!!filters.noEpic} onchange={() => onchange(toggleNoEpic(filters))} />
+    Without epic
+  </label>
   {#if showClearFilters(filters)}
     <button type="button" class="link" onclick={onclear}>Clear filters</button>
   {/if}
@@ -93,6 +99,23 @@
   .chip.on {
     border-color: var(--accent);
     color: var(--accent);
+  }
+  .not {
+    text-decoration: line-through;
+    text-decoration-color: var(--danger);
+  }
+  .chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 6px;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .chk input {
+    margin: 0;
   }
   .car {
     font-size: 9px;

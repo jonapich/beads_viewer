@@ -12,7 +12,15 @@ export interface ListFilters {
   type: string[];
   label: string[];
   /**
-   * Epic: none. Shows only non-epic issues that have no epic among their ancestors.
+   * Excluded facet values (Excel-style quick filter): an issue matching any of them is hidden.
+   * Absent (never an empty array) when nothing is excluded, so a default filter set stays the
+   * four plain facets. Exclude wins over include for the same value.
+   */
+  notPriority?: number[];
+  notType?: string[];
+  notLabel?: string[];
+  /**
+   * "Without epic". Shows only non-epic issues that have no epic among their ancestors.
    * Absent (never `false`) when off, so a default filter set stays the four plain facets.
    */
   noEpic?: boolean;
@@ -25,7 +33,16 @@ export function defaultFilters(): ListFilters {
 }
 
 export function isDefaultFilters(f: ListFilters): boolean {
-  return f.state === "active" && f.priority.length === 0 && f.type.length === 0 && f.label.length === 0 && !f.noEpic;
+  return (
+    f.state === "active" &&
+    f.priority.length === 0 &&
+    f.type.length === 0 &&
+    f.label.length === 0 &&
+    !f.notPriority?.length &&
+    !f.notType?.length &&
+    !f.notLabel?.length &&
+    !f.noEpic
+  );
 }
 
 /**
@@ -46,7 +63,7 @@ export function hasEpicAncestor(item: ListItem, byId: ReadonlyMap<string, ListIt
   return false;
 }
 
-/** The "Epic: none" test: not an epic itself and not under one. */
+/** The "Without epic" test: not an epic itself and not under one. */
 export function isOutsideEpics(item: ListItem, byId: ReadonlyMap<string, ListItem>): boolean {
   return item.issue_type !== "epic" && !hasEpicAncestor(item, byId);
 }
@@ -78,8 +95,9 @@ export function stateMatches(item: ListItem, s: StateFilter, sticky?: ReadonlySe
 }
 
 /**
- * Facets AND across chips; within one chip the values are OR (a label chip with two labels matches either).
- * `byId` is needed by "Epic: none" for the ancestor walk; without it the walk sees no parents.
+ * Facets AND across chips; within one chip the included values are OR (a label chip with two labels matches either).
+ * An excluded value hides the issue whatever the includes say. `byId` is needed by "Without epic"
+ * for the ancestor walk; without it the walk sees no parents.
  */
 export function passesFilters(
   item: ListItem,
@@ -92,6 +110,9 @@ export function passesFilters(
   if (f.priority.length > 0 && !f.priority.includes(item.priority)) return false;
   if (f.type.length > 0 && !f.type.includes(item.issue_type)) return false;
   if (f.label.length > 0 && !item.labels.some((l) => f.label.includes(l))) return false;
+  if (f.notPriority?.includes(item.priority)) return false;
+  if (f.notType?.includes(item.issue_type)) return false;
+  if (f.notLabel && item.labels.some((l) => f.notLabel?.includes(l))) return false;
   return true;
 }
 

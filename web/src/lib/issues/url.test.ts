@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultFilters } from "./filter";
+import { defaultFilters, type ListFilters } from "./filter";
 import { fromQuery, onlyQueryDiffers, toQuery, type UrlState } from "./url";
 
 const base = (): UrlState => ({ query: "", filters: defaultFilters(), sortPick: null, modePick: null, peek: null });
@@ -33,6 +33,49 @@ describe("epic=none", () => {
     expect(fromQuery(new URLSearchParams("epic=none"))).toEqual(on);
     expect(fromQuery(new URLSearchParams("epic=other")).filters.noEpic).toBeUndefined();
     expect(toQuery(base()).has("epic")).toBe(false);
+  });
+});
+
+describe("excluded values", () => {
+  const withFilters = (filters: ListFilters): UrlState => ({ ...base(), filters });
+
+  it("writes an exclude as a leading minus, after the includes", () => {
+    const p = toQuery(
+      withFilters({ ...defaultFilters(), priority: [2], notPriority: [4, 0], type: ["bug"], notType: ["epic"], label: ["a"], notLabel: ["b"] }),
+    );
+    expect(p.toString()).toBe("p=2&p=-0&p=-4&type=bug&type=-epic&label=a&label=-b");
+  });
+
+  it("reads them back (type=-epic, p=-1, label=-x)", () => {
+    const s = fromQuery(new URLSearchParams("type=-epic&p=-1&p=3&label=-x&label=y"));
+    expect(s.filters).toEqual({ ...defaultFilters(), type: [], notType: ["epic"], priority: [3], notPriority: [1], label: ["y"], notLabel: ["x"] });
+  });
+
+  it("round-trips each facet, a label with a leading dash or backslash, and an exclude-only set", () => {
+    const cases: ListFilters[] = [
+      { ...defaultFilters(), notType: ["epic", "chore"] },
+      { ...defaultFilters(), notPriority: [0, 4] },
+      { ...defaultFilters(), label: ["-dash", "\\slash", "plain"], notLabel: ["-other", "a,b"] },
+      { ...defaultFilters(), state: "all", priority: [1], notPriority: [2], type: ["bug"], notType: ["task"], noEpic: true },
+    ];
+    for (const filters of cases) {
+      const s = withFilters(filters);
+      expect(fromQuery(new URLSearchParams(toQuery(s).toString()))).toEqual(s);
+    }
+  });
+
+  it("keeps both when a URL lists a value as include and exclude, and drops a bare minus", () => {
+    const s = fromQuery(new URLSearchParams("type=bug&type=-bug&label=-&p=-&p=-9"));
+    expect(s.filters.type).toEqual(["bug"]);
+    expect(s.filters.notType).toEqual(["bug"]);
+    expect(s.filters.label).toEqual([]);
+    expect(s.filters.notLabel).toBeUndefined();
+    expect(s.filters.priority).toEqual([]);
+    expect(s.filters.notPriority).toBeUndefined();
+  });
+
+  it("omits the exclude params when there are none", () => {
+    expect(toQuery(withFilters({ ...defaultFilters(), notType: [] })).toString()).toBe("");
   });
 });
 

@@ -63,7 +63,39 @@ describe("passesFilters", () => {
   });
 });
 
-describe("Epic: none", () => {
+describe("excluded values", () => {
+  const f = (over: Partial<ListFilters>): ListFilters => ({ ...defaultFilters(), ...over });
+  const item = mkItem("a", { priority: 1, issue_type: "bug", labels: ["x", "y"] });
+
+  it("hides an issue whose priority, type or any label is excluded", () => {
+    expect(passesFilters(item, f({ notPriority: [1] }))).toBe(false);
+    expect(passesFilters(item, f({ notPriority: [0, 2] }))).toBe(true);
+    expect(passesFilters(item, f({ notType: ["bug"] }))).toBe(false);
+    expect(passesFilters(item, f({ notType: ["epic"] }))).toBe(true);
+    expect(passesFilters(item, f({ notLabel: ["y"] }))).toBe(false);
+    expect(passesFilters(item, f({ notLabel: ["z"] }))).toBe(true);
+    expect(passesFilters(mkItem("b"), f({ notLabel: ["x"] }))).toBe(true);
+  });
+
+  it("exclude wins over include for the same value", () => {
+    expect(passesFilters(item, f({ type: ["bug"], notType: ["bug"] }))).toBe(false);
+    expect(passesFilters(item, f({ label: ["x"], notLabel: ["x"] }))).toBe(false);
+    expect(passesFilters(item, f({ priority: [1], notPriority: [1] }))).toBe(false);
+  });
+
+  it("combines with includes of other values", () => {
+    expect(passesFilters(item, f({ label: ["x"], notLabel: ["z"] }))).toBe(true);
+    expect(passesFilters(item, f({ label: ["x"], notLabel: ["y"] }))).toBe(false);
+  });
+
+  it("makes the set non-default and triggers the flat list; an empty list is still default", () => {
+    expect(isDefaultFilters(f({ notType: ["epic"] }))).toBe(false);
+    expect(isTriggered("", f({ notLabel: ["x"] }))).toBe(true);
+    expect(isDefaultFilters(f({ notType: [], notLabel: [], notPriority: [] }))).toBe(true);
+  });
+});
+
+describe("Without epic", () => {
   const byIdOf = (...items: ReturnType<typeof mkItem>[]) => new Map(items.map((i) => [i.id, i]));
   const none: ListFilters = { ...defaultFilters(), noEpic: true };
 

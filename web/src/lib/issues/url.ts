@@ -11,6 +11,30 @@ export interface UrlState {
 }
 
 /**
+ * Facet values in the query string: an excluded value is written with a leading "-"
+ * (`type=-epic`). An included value that itself starts with "-" or "\" gets a "\" in
+ * front, so a label such as "-x" survives the round trip.
+ */
+function encodeFacet(v: string, excluded: boolean): string {
+  if (excluded) return `-${v}`;
+  return v.startsWith("-") || v.startsWith("\\") ? `\\${v}` : v;
+}
+
+/** Splits the raw values of one facet param into included and excluded lists (each de-duplicated). */
+function decodeFacet(raw: readonly string[]): { inc: string[]; exc: string[] } {
+  const inc = new Set<string>();
+  const exc = new Set<string>();
+  for (const r of raw) {
+    if (r.startsWith("-")) {
+      if (r.length > 1) exc.add(r.slice(1));
+    } else if (r.startsWith("\\")) {
+      if (r.length > 1) inc.add(r.slice(1));
+    } else if (r !== "") inc.add(r);
+  }
+  return { inc: [...inc], exc: [...exc] };
+}
+
+/**
  * Serialises to the query string, omitting defaults. Repeated params rather
  * than comma lists, because labels may contain commas.
  */
@@ -20,8 +44,11 @@ export function toQuery(s: UrlState): URLSearchParams {
   if (q !== "") p.set("q", s.query);
   if (s.filters.state !== "active") p.set("state", s.filters.state);
   for (const n of [...s.filters.priority].sort((a, b) => a - b)) p.append("p", String(n));
-  for (const t of s.filters.type) p.append("type", t);
-  for (const l of s.filters.label) p.append("label", l);
+  for (const n of [...(s.filters.notPriority ?? [])].sort((a, b) => a - b)) p.append("p", `-${n}`);
+  for (const t of s.filters.type) p.append("type", encodeFacet(t, false));
+  for (const t of s.filters.notType ?? []) p.append("type", encodeFacet(t, true));
+  for (const l of s.filters.label) p.append("label", encodeFacet(l, false));
+  for (const l of s.filters.notLabel ?? []) p.append("label", encodeFacet(l, true));
   if (s.filters.noEpic) p.set("epic", "none");
   if (s.sortPick !== null) p.set("sort", s.sortPick);
   if (s.modePick !== null) p.set("mode", s.modePick);
@@ -34,16 +61,24 @@ export function fromQuery(p: URLSearchParams): UrlState {
   const filters: ListFilters = defaultFilters();
   const state = p.get("state");
   if (isStateFilter(state)) filters.state = state;
-  filters.priority = [
-    ...new Set(
-      p
-        .getAll("p")
-        .filter((v) => /^[0-4]$/.test(v))
-        .map(Number),
-    ),
-  ].sort((a, b) => a - b);
-  filters.type = [...new Set(p.getAll("type").filter((v) => v !== ""))];
-  filters.label = [...new Set(p.getAll("label").filter((v) => v !== ""))];
+  const prios = (re: RegExp, strip: boolean): number[] =>
+    [
+      ...new Set(
+        p
+          .getAll("p")
+          .filter((v) => re.test(v))
+          .map((v) => Number(strip ? v.slice(1) : v)),
+      ),
+    ].sort((a, b) => a - b);
+  filters.priority = prios(/^[0-4]$/, false);
+  const notPriority = prios(/^-[0-4]$/, true);
+  if (notPriority.length > 0) filters.notPriority = notPriority;
+  const types = decodeFacet(p.getAll("type"));
+  filters.type = types.inc;
+  if (types.exc.length > 0) filters.notType = types.exc;
+  const labels = decodeFacet(p.getAll("label"));
+  filters.label = labels.inc;
+  if (labels.exc.length > 0) filters.notLabel = labels.exc;
 
   if (p.get("epic") === "none") filters.noEpic = true;
 
