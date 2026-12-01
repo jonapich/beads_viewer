@@ -576,9 +576,14 @@ type ApproveAllResponse struct {
 // picked (a, b, ...), free text, or both; at least one. The server composes the
 // comment the same way the TUI does (agentdesk.DecisionComment) and removes the
 // needs-decision / needs-design label.
+//
+// With Changes set it is a design review's "request changes" instead: Text (no
+// option) is posted verbatim as a comment of kind user, the needs-design label
+// stays and the issue stays in the inbox. Only a needs-design issue takes it.
 type AnswerRequest struct {
-	Option string `json:"option,omitempty"`
-	Text   string `json:"text,omitempty"`
+	Option  string `json:"option,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Changes bool   `json:"changes,omitempty"`
 }
 
 // DeferRequest is the body of POST /api/v1/issues/{id}/defer; POST .../undefer

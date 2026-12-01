@@ -532,6 +532,30 @@ func TestAnswerQuestionIsKindedOnBd(t *testing.T) {
 	}
 }
 
+// A design review's "request changes" is a comment of kind user on bd (a plain
+// comment elsewhere) and never touches a label.
+func TestRequestChangesIsAKindedCommentWithoutLabelChange(t *testing.T) {
+	for _, tc := range []struct {
+		tracker string
+		want    []string
+	}{
+		{"bd", []string{"comments", "add", "--kind", "user", "--", "local-1", "make the badge bigger"}},
+		{"br", []string{"comments", "add", "--", "local-1", "make the badge bigger"}},
+	} {
+		t.Run(tc.tracker, func(t *testing.T) {
+			fb := &fakeBackend{}
+			c := newTestClient(t, tc.tracker, "x.db", fb)
+			if _, err := c.RequestChanges(context.Background(), "make the badge bigger"); err != nil {
+				t.Fatal(err)
+			}
+			got := fb.runs()
+			if len(got) != 1 || !slices.Equal(got[0], tc.want) {
+				t.Fatalf("runs %q want one run %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // showJSON encodes issue the way `show --json` would.
 func showJSON(t *testing.T, issue model.Issue, local string) []byte {
 	t.Helper()

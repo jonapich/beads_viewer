@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import type { ApprovalBulkResponse, WriteResponse } from "../api/types";
 import type { ToastAction } from "../toasts.svelte";
-import { answerKey, IssueActions, noteKey, optionKey, rejectKey, type ActionsEnv, type WriteClient } from "./actions.svelte";
+import { answerKey, changesKey, IssueActions, noteKey, optionKey, rejectKey, type ActionsEnv, type WriteClient } from "./actions.svelte";
 
 const resp = (over: Partial<WriteResponse> = {}): WriteResponse => ({ id: "x-1", generation: 2, data_hash: "h", ...over });
 
@@ -388,5 +388,57 @@ describe("IssueActions defer and undefer", () => {
     expect(actions.deferOpen).toBe("x-2");
     actions.closeDefer();
     expect(actions.deferOpen).toBeNull();
+  });
+});
+describe("IssueActions design review", () => {
+  it("Approve mock posts the answer 'approved' and drops the drafts", async () => {
+    const { actions, toasts, log } = setup();
+    actions.setDraft(answerKey("x-1"), "half-typed");
+    actions.setDraft(changesKey("x-1"), "half-typed changes");
+    await expect(actions.approveMock("x-1")).resolves.toBe(true);
+    expect(log).toEqual(['answer x-1 {"text":"approved"}', "sticky x-1", "refresh"]);
+    expect(toasts).toEqual([["success", "Approved the mock of x-1"]]);
+    expect(actions.getDraft(answerKey("x-1"))).toBe("");
+    expect(actions.getDraft(changesKey("x-1"))).toBe("");
+  });
+
+  it("Request changes posts the trimmed text as a change request, closes the form and drops its draft", async () => {
+    const { actions, toasts, log } = setup();
+    actions.openChanges("x-1");
+    actions.setDraft(changesKey("x-1"), "  the badge is too small  ");
+    await expect(actions.requestChanges("x-1", actions.getDraft(changesKey("x-1")))).resolves.toBe(true);
+    expect(log).toEqual(['answer x-1 {"text":"the badge is too small","changes":true}', "sticky x-1", "refresh"]);
+    expect(toasts).toEqual([["success", "Changes requested on x-1"]]);
+    expect(actions.changesOpen).toBeNull();
+    expect(actions.getDraft(changesKey("x-1"))).toBe("");
+  });
+
+  it("Request changes sends nothing for a blank text, and keeps the form and the draft when the write fails", async () => {
+    const { actions, client } = setup();
+    await expect(actions.requestChanges("x-1", "  \n ")).resolves.toBe(false);
+    expect(client.postAnswer).not.toHaveBeenCalled();
+
+    const failing = setup({ client: { postAnswer: vi.fn(async () => Promise.reject(new ApiError(409, "conflict", "x-1 is not waiting for a design review"))) } });
+    failing.actions.openChanges("x-1");
+    failing.actions.setDraft(changesKey("x-1"), "more contrast");
+    await expect(failing.actions.requestChanges("x-1", "more contrast")).resolves.toBe(false);
+    expect(failing.actions.changesOpen).toBe("x-1");
+    expect(failing.actions.getDraft(changesKey("x-1"))).toBe("more contrast");
+    expect(failing.toasts).toEqual([["danger", "x-1 is not waiting for a design review"]]);
+  });
+
+  it("sends nothing on a read-only tracker", async () => {
+    const ro = setup({ writable: false });
+    await expect(ro.actions.approveMock("x-1")).resolves.toBe(false);
+    await expect(ro.actions.requestChanges("x-1", "x")).resolves.toBe(false);
+    expect(ro.client.postAnswer).not.toHaveBeenCalled();
+  });
+
+  it("opens and closes the changes form", () => {
+    const { actions } = setup();
+    actions.openChanges("x-2");
+    expect(actions.changesOpen).toBe("x-2");
+    actions.closeChanges();
+    expect(actions.changesOpen).toBeNull();
   });
 });

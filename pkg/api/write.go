@@ -24,7 +24,7 @@ import (
 //	POST   /api/v1/issues/{id}/signoff                {approve, note}
 //	POST   /api/v1/issues/{id}/approval               {approve, note}
 //	POST   /api/v1/approval/approve                   {ids}
-//	POST   /api/v1/issues/{id}/answer                 {option, text}
+//	POST   /api/v1/issues/{id}/answer                 {option, text, changes}
 //	POST   /api/v1/issues/{id}/defer                  {until, reason}
 //	POST   /api/v1/issues/{id}/undefer
 //	PUT    /api/v1/issues/{id}/priority               {priority}
@@ -66,6 +66,7 @@ type issueWriter interface {
 	Signoff(ctx context.Context, approve bool, note string) (tracker.Result, error)
 	Approval(ctx context.Context, approve bool, note string) (tracker.Result, error)
 	AnswerQuestion(ctx context.Context, text, removeLabel string) (tracker.Result, error)
+	RequestChanges(ctx context.Context, text string) (tracker.Result, error)
 	Defer(ctx context.Context, until, reason string) (tracker.Result, error)
 	Undefer(ctx context.Context) (tracker.Result, error)
 	SetPriority(ctx context.Context, p int) (tracker.Result, error)
@@ -132,6 +133,7 @@ type writeRequest struct {
 	note     string
 	option   string
 	text     string
+	changes  bool // answer: a design review's "request changes" (a user comment, the label stays)
 	priority int
 	labelOn  bool   // close-candidate: PUT adds, DELETE removes
 	until    string // defer: what bd takes for --until; "" defers with no date
@@ -193,7 +195,12 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 			return
 		}
 		removeLabel = d.Label
-		if req.option != "" {
+		if req.changes {
+			if d.Label != agentdesk.LabelNeedsDesign {
+				writeError(w, http.StatusConflict, "conflict", id+" is not waiting for a design review")
+				return
+			}
+		} else if req.option != "" {
 			// Parsed again rather than read from d: an answered question's card
 			// hides the options, but it can still be answered with one.
 			options := agentdesk.ParseOptions(issue.Description)
@@ -248,7 +255,11 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 	case subApproval:
 		res, err = wr.Approval(wctx, req.approve, req.note)
 	case subAnswer:
-		res, err = wr.AnswerQuestion(wctx, req.text, removeLabel)
+		if req.changes {
+			res, err = wr.RequestChanges(wctx, req.text)
+		} else {
+			res, err = wr.AnswerQuestion(wctx, req.text, removeLabel)
+		}
 	case subDefer:
 		res, err = wr.Defer(wctx, req.until, req.reason)
 	case subUndefer:
@@ -572,6 +583,16 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 		}
 		req.option = strings.TrimSpace(answer.Option)
 		req.text = strings.TrimSpace(answer.Text)
+		req.changes = answer.Changes
+		if req.changes {
+			if req.option != "" {
+				return bad("a change request takes text, not an option")
+			}
+			if req.text == "" {
+				return bad("a change request needs text")
+			}
+			break
+		}
 		if req.option == "" && req.text == "" {
 			return bad("an answer needs an option or text")
 		}

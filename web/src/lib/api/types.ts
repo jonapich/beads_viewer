@@ -997,6 +997,11 @@ export interface AnswerRequest {
   option?: string;
   /** Free text, at most 10000 bytes; sent with an option it is appended to it. */
   text?: string;
+  /**
+   * A design review's "request changes": `text` (required, no option) is posted as a comment of kind
+   * user, the needs-design label stays and the issue stays in the inbox. Only a needs-design issue takes it.
+   */
+  changes?: boolean;
 }
 
 /**

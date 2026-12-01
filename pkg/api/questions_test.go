@@ -143,6 +143,34 @@ func TestQuestionEndpointsCarryCategoryWaitingAndWait(t *testing.T) {
 	}
 }
 
+// A design review has two buttons. "Approve mock" is the ordinary answer
+// ("approved": a comment of kind answer, needs-design removed). "Request
+// changes" posts the text as it is, keeps the label, and only a needs-design
+// bead takes it.
+func TestWriteDesignReviewApproveAndRequestChanges(t *testing.T) {
+	env := newWriteEnvWith(t, questionIssues(), nil)
+	env.fw.handle = func(string) (tracker.Result, error) { return tracker.Result{}, nil }
+
+	decodeWrite(t, sendJSON(env.h, http.MethodPost, "/api/v1/issues/q-capture/answer", `{"text":"approved"}`))
+	decodeWrite(t, sendJSON(env.h, http.MethodPost, "/api/v1/issues/q-old/answer", `{"changes":true,"text":" the slider is too small "}`))
+	want := []string{
+		`answer text="Decision: approved" remove=needs-design`,
+		`changes text="the slider is too small"`,
+	}
+	if calls := env.fw.callList(); !slices.Equal(calls, want) {
+		t.Fatalf("calls = %q, want %q", calls, want)
+	}
+
+	// Not a design bead: nothing is written.
+	e := expectError(t, sendJSON(env.h, http.MethodPost, "/api/v1/issues/q-spec/answer", `{"changes":true,"text":"x"}`), http.StatusConflict, "conflict")
+	if !strings.Contains(e.Message, "design review") {
+		t.Fatalf("message = %q", e.Message)
+	}
+	if calls := env.fw.callList(); len(calls) != 2 {
+		t.Fatalf("a refused request changes wrote: %q", calls)
+	}
+}
+
 // POST answer on a needs-playtest bead removes needs-playtest (d.Label covers
 // every awaiting label), and an answered question can still be answered with
 // one of its options.

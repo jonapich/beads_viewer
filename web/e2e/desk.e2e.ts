@@ -363,6 +363,75 @@ test.describe("agent desk", () => {
     expect((await answer).status()).toBe(200);
     expect(tracker.show(deskDesign).labels ?? []).not.toContain("needs-design");
   });
+  // ---- Design review (beads-07x). deskDesignReady is "never written" (the Defer flows and the Skip tests share
+  // it), so the two POSTs are answered by a mock: the requests are what these tests check, and the tracker's
+  // side (a comment of kind answer or user, the label) is covered by the Go tests of pkg/api and pkg/tracker.
+
+  /** Answers the POST of a write on `id` with a 200 and returns the bodies it received. */
+  async function mockAnswer(page: Page, id: string): Promise<unknown[]> {
+    const bodies: unknown[] = [];
+    await page.route(`**/api/v1/issues/${id}/answer`, async (route) => {
+      bodies.push(JSON.parse(route.request().postData() ?? "{}"));
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id, generation: 99, data_hash: "mock" }) });
+    });
+    return bodies;
+  }
+
+  test("Design: Approve mock and Request changes sit on a ready design, with the options form under them", async ({ page, rw, tracker: { ids } }) => {
+    await page.goto(`${rw.base}/desk?tab=design&id=${ids.deskDesignReady}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskDesignReady);
+    await expect(pane.getByRole("button", { name: "Approve mock" })).toBeEnabled();
+    await expect(pane.getByRole("button", { name: /^Request changes/ })).toBeEnabled();
+    await expect(pane.getByRole("button", { name: "Post answer" })).toBeVisible(); // the options still pick an answer
+    // Other kinds keep their form alone.
+    // (deskPlaytestB: the answer test of this file consumes deskPlaytest.)
+    await page.goto(`${rw.base}/desk?tab=playtest&id=${ids.deskPlaytestB}`);
+    await expect(pane).toHaveAttribute("data-pane", ids.deskPlaytestB);
+    await expect(pane.getByRole("button", { name: "Post answer" })).toBeVisible();
+    await expect(pane.getByRole("button", { name: "Approve mock" })).toHaveCount(0);
+    await expect(pane.getByRole("button", { name: /^Request changes/ })).toHaveCount(0);
+  });
+
+  test("Design: Approve mock posts the answer 'approved', marks the row and moves on", async ({ page, rw, tracker: { ids } }) => {
+    const id = ids.deskDesignReady;
+    const bodies = await mockAnswer(page, id);
+    await page.goto(`${rw.base}/desk?tab=design&id=${id}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", id);
+    await pane.getByRole("button", { name: "Approve mock" }).click();
+    await expect(page.locator(`[data-row="${id}"]`)).toContainText("Approved");
+    await expect.poll(() => bodies).toEqual([{ text: "approved" }]);
+    await expect(toastArea(page)).toContainText(`Approved the mock of ${id}`);
+  });
+
+  test("Design: Request changes posts the text as a change request and the card stays", async ({ page, rw, tracker: { ids } }) => {
+    const id = ids.deskDesignReady;
+    const bodies = await mockAnswer(page, id);
+    await page.goto(`${rw.base}/desk?tab=design&id=${id}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", id);
+
+    await pane.getByRole("button", { name: /^Request changes/ }).click();
+    const send = pane.getByRole("button", { name: "Send changes" });
+    await expect(send).toBeDisabled(); // nothing typed yet
+    await pane.getByLabel("What should change?").fill("  make the receipt colour darker  ");
+    await expect(send).toBeEnabled();
+    await send.click();
+
+    await expect.poll(() => bodies).toEqual([{ text: "make the receipt colour darker", changes: true }]);
+    await expect(toastArea(page)).toContainText(`Changes requested on ${id}`);
+    // Not handled: no mark on the row, the selection stays, the form closed and its draft is gone.
+    const listed = page.locator(`[data-row="${id}"]`);
+    await expect(listed).toBeVisible();
+    await expect(listed).not.toContainText("Approved");
+    await expect(listed).not.toContainText("Answered");
+    await expect(pane).toHaveAttribute("data-pane", id);
+    await expect(pane.getByLabel("What should change?")).toHaveCount(0);
+    await pane.getByRole("button", { name: /^Request changes/ }).click();
+    await expect(pane.getByLabel("What should change?")).toHaveValue("");
+  });
+
   test("Approval: the tab lists pending beads by epic with type, priority and creator, and the pane shows the whole description", async ({ page, rw, tracker: { ids } }) => {
     await page.goto(`${rw.base}/desk?tab=approval&id=${ids.apOne}`);
     await expect(page.getByRole("button", { name: /^Approval/ })).toHaveAttribute("aria-pressed", "true");
@@ -786,6 +855,16 @@ test.describe("agent desk, read-only tracker", () => {
     await expect(pane).toHaveAttribute("data-pane", ids.deskB);
     await expect(pane.getByRole("button", { name: "Defer", exact: true })).toBeDisabled();
     await expect(pane.getByRole("button", { name: "Defer", exact: true })).toHaveAttribute("title", /Read-only/);
+  });
+
+  test("the Design review buttons are disabled and say why", async ({ page, ro, tracker: { ids } }) => {
+    await ro.signIn(page);
+    await page.goto(`${ro.base}/desk?tab=design&id=${ids.deskDesignReady}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", ids.deskDesignReady);
+    await expect(pane.getByRole("button", { name: "Approve mock" })).toBeDisabled();
+    await expect(pane.getByRole("button", { name: "Approve mock" })).toHaveAttribute("title", /Read-only/);
+    await expect(pane.getByRole("button", { name: /^Request changes/ })).toBeDisabled();
   });
 
   test("the Approval buttons are disabled and the page says why", async ({ page, ro, tracker: { ids } }) => {

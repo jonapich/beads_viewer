@@ -107,7 +107,7 @@
     await tick();
     if (!document.activeElement || document.activeElement === document.body) {
       if (ok) document.querySelector<HTMLElement>("h1.title")?.focus({ preventScroll: true });
-      else refocusForm(document.querySelector(`[data-needs="${kind === "answered" ? "Decision" : "Sign-off"}"]`));
+      else refocusForm(document.querySelector('[data-needs="Decision"], [data-needs="Sign-off"]'));
     }
   }
 

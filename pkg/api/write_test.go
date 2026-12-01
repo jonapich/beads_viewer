@@ -60,6 +60,10 @@ func (f *fakeWriter) AnswerQuestion(_ context.Context, text, removeLabel string)
 	return f.do(fmt.Sprintf("answer text=%q remove=%s", text, removeLabel))
 }
 
+func (f *fakeWriter) RequestChanges(_ context.Context, text string) (tracker.Result, error) {
+	return f.do(fmt.Sprintf("changes text=%q", text))
+}
+
 func (f *fakeWriter) Defer(_ context.Context, until, reason string) (tracker.Result, error) {
 	return f.do(fmt.Sprintf("defer until=%q reason=%q", until, reason))
 }
@@ -444,6 +448,9 @@ func TestWriteBadBodies(t *testing.T) {
 		{"answer with blank text", "POST", "/api/v1/issues/fx-decide/answer", `{"text":"   "}`, nil, 400, "bad_request"},
 		{"answer text too long", "POST", "/api/v1/issues/fx-decide/answer", `{"text":"` + long + `"}`, nil, 400, "bad_request"},
 		{"answer with an unknown option", "POST", "/api/v1/issues/fx-decide/answer", `{"option":"z"}`, nil, 400, "bad_request"},
+		{"changes without text", "POST", "/api/v1/issues/fx-decide/answer", `{"changes":true}`, nil, 400, "bad_request"},
+		{"changes with blank text", "POST", "/api/v1/issues/fx-decide/answer", `{"changes":true,"text":"  "}`, nil, 400, "bad_request"},
+		{"changes with an option", "POST", "/api/v1/issues/fx-decide/answer", `{"changes":true,"option":"a","text":"x"}`, nil, 400, "bad_request"},
 		{"priority missing", "PUT", "/api/v1/issues/fx-c/priority", `{}`, nil, 400, "bad_request"},
 		{"priority negative", "PUT", "/api/v1/issues/fx-c/priority", `{"priority":-1}`, nil, 400, "bad_request"},
 		{"priority above 4", "PUT", "/api/v1/issues/fx-c/priority", `{"priority":5}`, nil, 400, "bad_request"},

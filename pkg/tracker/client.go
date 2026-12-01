@@ -211,6 +211,18 @@ func (c *Client) AnswerQuestion(ctx context.Context, text, removeLabel string) (
 	})
 }
 
+// RequestChanges posts text as a comment of kind user and leaves every label
+// alone: the question stays open, as a design review that asks for another
+// round. On bd the comment is kinded (agents read it with
+// `bd comments <id> --kind user --last`); any other tracker gets a plain comment.
+func (c *Client) RequestChanges(ctx context.Context, text string) (Result, error) {
+	post := commentOp(text)
+	if c.origin.Tracker == "bd" {
+		post = op{args: []string{"comments", "add", "--kind", agentdesk.KindUser}, trailing: []string{text}}
+	}
+	return c.write(ctx, []op{post})
+}
+
 func commentOp(text string) op {
 	return op{args: []string{"comments", "add"}, trailing: []string{text}}
 }

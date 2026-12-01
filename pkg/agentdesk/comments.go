@@ -16,6 +16,11 @@ const KindHandoff = "handoff"
 // KindAnswer is the kind of a decision posted by the user from the desk.
 const KindAnswer = "answer"
 
+// KindUser is the kind of a comment that carries the user's own words without
+// answering the question (a design review's "request changes"): agents read it
+// with `bd comments <id> --kind user --last`.
+const KindUser = "user"
+
 // ParsedComment is a comment split into its bd kind header and body.
 type ParsedComment struct {
 	Kind string         // "" for a plain comment

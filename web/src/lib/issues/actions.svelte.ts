@@ -34,6 +34,10 @@ export interface ActionsEnv {
 export const noteKey = (id: string) => `d:${id}`;
 export const rejectKey = (id: string) => `r:${id}`;
 export const answerKey = (id: string) => `a:${id}`;
+/** The unsent "Request changes" text of a design review. */
+export const changesKey = (id: string) => `c:${id}`;
+/** What "Approve mock" posts as the answer. */
+export const APPROVED_TEXT = "approved";
 /** The picked option of a decision (the key letter), "" when the user has not picked. */
 export const optionKey = (id: string) => `o:${id}`;
 
@@ -51,6 +55,8 @@ export class IssueActions {
   disputeOpen = $state<string | null>(null);
   /** The issue whose rejection reason form is open, if any. */
   rejectOpen = $state<string | null>(null);
+  /** The issue whose "Request changes" text form is open, if any. */
+  changesOpen = $state<string | null>(null);
   /** The issue whose Defer choice (until when, why) is open, if any. */
   deferOpen = $state<string | null>(null);
   private drafts = $state.raw<Readonly<Record<string, string>>>({});
@@ -239,6 +245,39 @@ export class IssueActions {
     const ok = await this.run(id, () => this.env.client.postAnswer(id, body), () => `Answer posted on ${id}`);
     if (ok) this.dropDrafts(answerKey(id), optionKey(id));
     return ok;
+  }
+
+  /**
+   * "Approve mock" of a design review: the ordinary answer "approved" (a comment of kind answer, the
+   * needs-design label removed, so the issue leaves the inbox like an answered decision).
+   */
+  async approveMock(id: string): Promise<boolean> {
+    const ok = await this.run(id, () => this.env.client.postAnswer(id, { text: APPROVED_TEXT }), () => `Approved the mock of ${id}`);
+    if (ok) this.dropDrafts(answerKey(id), optionKey(id), changesKey(id));
+    return ok;
+  }
+
+  /**
+   * "Request changes" of a design review: the text is posted as a comment of kind user and the label
+   * stays, so the issue stays in the inbox. A blank text is not sent. The draft and the form go on success.
+   */
+  async requestChanges(id: string, text: string): Promise<boolean> {
+    const body = text.trim();
+    if (body === "") return false;
+    const ok = await this.run(id, () => this.env.client.postAnswer(id, { text: body, changes: true }), () => `Changes requested on ${id}`);
+    if (ok) {
+      this.dropDrafts(changesKey(id));
+      if (this.changesOpen === id) this.changesOpen = null;
+    }
+    return ok;
+  }
+
+  openChanges(id: string): void {
+    this.changesOpen = id;
+  }
+
+  closeChanges(): void {
+    this.changesOpen = null;
   }
 
   openDispute(id: string): void {
