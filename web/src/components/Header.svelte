@@ -1,13 +1,11 @@
 <script lang="ts">
   import StatusPill from "./StatusPill.svelte";
-  import ThemeToggle from "./ThemeToggle.svelte";
 </script>
 
 <header>
   <a class="brand" href="/desk">bv</a>
   <div class="right">
     <StatusPill />
-    <ThemeToggle />
   </div>
 </header>
 

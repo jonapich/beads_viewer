@@ -13,13 +13,9 @@
   import { startLive } from "./lib/live.svelte";
   import { route, startRouter } from "./lib/router/router.svelte";
   import { session } from "./lib/session.svelte";
-  import { startTheme } from "./lib/theme.svelte";
   import { routes } from "./routes";
 
-  // One-time setup: onMount runs untracked, so reading theme.pref inside
-  // startTheme() does not re-run this on every toggle.
   onMount(() => {
-    const stopTheme = startTheme();
     const stopRouter = startRouter(routes);
     const stopLive = startLive();
     const stopNavCounts = startNavCounts();
@@ -32,7 +28,6 @@
     document.addEventListener("visibilitychange", onVisible);
     void refreshHealth();
     return () => {
-      stopTheme();
       stopRouter();
       stopNavCounts();
       stopFileStats();

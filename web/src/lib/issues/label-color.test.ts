@@ -40,7 +40,7 @@ describe("labelClass", () => {
   });
 });
 
-// ---- the palette in app.css stays readable in both themes
+// ---- the palette in app.css stays readable (dark only)
 
 // The app tsconfig has no Node types and vitest turns a CSS import (even ?raw) into an empty module, so read the file directly.
 // @ts-expect-error node:fs is not typed here
@@ -74,21 +74,19 @@ function contrast(h: number, fg: [number, number], bg: [number, number]): number
 }
 
 describe("palette contrast", () => {
-  const lightBlock = /\.lc-11\s*\{\s*(--lc-bg[^}]*)\}/;
-  const darkBlock = /:root\[data-theme="dark"\]\s+\.lc-11\s*\{([^}]*)\}/;
+  const block = /\.lc-11\s*\{\s*(--lc-bg[^}]*)\}/;
 
   it("defines every hue class", () => {
     for (let i = 0; i < LABEL_HUES; i++) expect(css).toMatch(new RegExp(`\\.lc-${i}\\s*\\{\\s*--lc-h:\\s*${i * 30};`));
   });
 
-  for (const [theme, block] of [
-    ["light", lightBlock],
-    ["dark", darkBlock],
-  ] as const) {
-    it(`keeps the text above 4.5:1 for every hue (${theme})`, () => {
-      const fg = hsl(block, "fg");
-      const bg = hsl(block, "bg");
-      for (let i = 0; i < LABEL_HUES; i++) expect(contrast(i * 30, fg, bg)).toBeGreaterThanOrEqual(4.5);
-    });
-  }
+  it("keeps the text above 4.5:1 for every hue", () => {
+    const fg = hsl(block, "fg");
+    const bg = hsl(block, "bg");
+    for (let i = 0; i < LABEL_HUES; i++) expect(contrast(i * 30, fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has no light palette or theme switch left", () => {
+    expect(css).not.toMatch(/data-theme|prefers-color-scheme|color-scheme:\s*light/);
+  });
 });
