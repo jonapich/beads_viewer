@@ -107,16 +107,31 @@ test.describe("Triage, Plan and Insights", () => {
 
   test("Triage: 500 analysis_failed shows the failure with Retry", async ({ page, rw, gate }) => {
     gate.allow(FAILED_RESOURCE);
-    await page.route("**/api/v1/triage", (r) =>
-      r.fulfill(json(500, { error: { code: "analysis_failed", message: "triage analysis failed: boom" } })),
-    );
+    // The page refetches by itself on every live-stream signal (the stream's open, its snapshot on
+    // connect) and polls while it is connecting, so a refetch can land at any moment after the first
+    // failure. Removing the mock and then clicking Retry loses to such a refetch: the data loads, the
+    // alert goes away and the click waits for a button that is gone. Instead the mock holds every
+    // request after the failure is on show: nothing can clear the alert before Retry is clicked.
+    let failing = true;
+    let recover!: () => void;
+    const recovered = new Promise<void>((resolve) => (recover = resolve));
+    await page.route("**/api/v1/triage", async (r) => {
+      if (failing) {
+        await r.fulfill(json(500, { error: { code: "analysis_failed", message: "triage analysis failed: boom" } }));
+        return;
+      }
+      await recovered;
+      await r.continue().catch(() => {}); // the page may have navigated away while it was held
+    });
     await open(page, rw.base, "/triage");
     const alert = page.getByRole("alert").filter({ hasText: "Can't load triage" });
     await expect(alert).toContainText("triage analysis failed: boom");
 
-    await page.unroute("**/api/v1/triage");
+    failing = false;
     await alert.getByRole("button", { name: "Retry" }).click();
+    recover();
     await expect(page.locator("article.pick").first()).toBeVisible();
+    await expect(alert).toHaveCount(0);
   });
 
   test("Insights: skipped metrics name their reason and cycles are chains", async ({ page, rw }) => {
