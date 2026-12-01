@@ -73,6 +73,88 @@ func TestBuildListTreeOrdersChildEdgesBeforeBlockEdges(t *testing.T) {
 	}
 }
 
+// handedOff is item() carrying a signoff_resolved_by pointer, as buildListIndex sets it.
+func handedOff(id string, prio int, parent, resolvedBy string) ListItem {
+	it := item(id, prio, parent)
+	it.Status = "closed"
+	it.Signoff = "handed_off"
+	it.SignoffResolvedBy = resolvedBy
+	return it
+}
+
+func TestBuildListTreeHandedOffSourceNestsUnderResolver(t *testing.T) {
+	items := []ListItem{
+		item("epic1", 1, ""),
+		handedOff("src", 2, "epic1", "fu"), // closed source in epic1
+		item("epic2", 1, ""),
+		item("fu", 2, "epic2"),     // the follow-up lives in another epic
+		item("kid", 1, "fu"),       // a regular child of the follow-up
+		item("later", 3, "", "fu"), // blocked by the follow-up
+	}
+	tree := buildListTree(items)
+
+	if want := []string{"epic1", "epic2"}; !reflect.DeepEqual(tree.Roots, want) {
+		t.Fatalf("roots = %v, want %v", tree.Roots, want)
+	}
+	if got := tree.Children["epic1"]; len(got) != 0 {
+		t.Fatalf("the source left its epic, children of epic1 = %v", edgeIDs(got))
+	}
+	// The source sits right under its resolver, before children and blocked items.
+	want := []string{"resolves:src", "child:kid", "block:later"}
+	if got := edgeIDs(tree.Children["fu"]); !reflect.DeepEqual(got, want) {
+		t.Fatalf("children of fu = %v, want %v", got, want)
+	}
+}
+
+func TestBuildListTreeHandedOffChainNests(t *testing.T) {
+	// A is resolved by B, B (also handed off) by C: A under B under C.
+	items := []ListItem{
+		handedOff("a", 2, "", "b"),
+		handedOff("b", 2, "", "c"),
+		item("c", 2, ""),
+	}
+	tree := buildListTree(items)
+	if want := []string{"c"}; !reflect.DeepEqual(tree.Roots, want) {
+		t.Fatalf("roots = %v, want %v", tree.Roots, want)
+	}
+	if got := edgeIDs(tree.Children["c"]); !reflect.DeepEqual(got, []string{"resolves:b"}) {
+		t.Fatalf("children of c = %v", got)
+	}
+	if got := edgeIDs(tree.Children["b"]); !reflect.DeepEqual(got, []string{"resolves:a"}) {
+		t.Fatalf("children of b = %v", got)
+	}
+}
+
+func TestBuildListTreeHandedOffResolverOutsideListKeepsPlacement(t *testing.T) {
+	items := []ListItem{
+		item("epic", 1, ""),
+		handedOff("src", 2, "epic", "ghost"), // follow-up not in the list: stays under its parent
+		handedOff("lone", 2, "", "ghost"),    // and a parentless one stays a root
+		handedOff("self", 2, "", "self"),     // a self pointer is ignored
+	}
+	tree := buildListTree(items)
+	if want := []string{"epic", "lone", "self"}; !reflect.DeepEqual(tree.Roots, want) {
+		t.Fatalf("roots = %v, want %v", tree.Roots, want)
+	}
+	if got := edgeIDs(tree.Children["epic"]); !reflect.DeepEqual(got, []string{"child:src"}) {
+		t.Fatalf("children of epic = %v", got)
+	}
+}
+
+func TestBuildListTreeHandedOffMutualPointersStayReachable(t *testing.T) {
+	items := []ListItem{
+		handedOff("a", 2, "", "b"),
+		handedOff("b", 2, "", "a"),
+	}
+	tree := buildListTree(items)
+	if want := []string{"a"}; !reflect.DeepEqual(tree.Roots, want) {
+		t.Fatalf("roots = %v, want %v", tree.Roots, want)
+	}
+	if got := edgeIDs(tree.Children["a"]); !reflect.DeepEqual(got, []string{"resolves:b"}) {
+		t.Fatalf("children of a = %v", got)
+	}
+}
+
 func TestBuildListTreeCyclesPromoteRoots(t *testing.T) {
 	// A blocking 2-cycle, a 3-cycle behind one, a parent cycle, and a self block.
 	items := []ListItem{

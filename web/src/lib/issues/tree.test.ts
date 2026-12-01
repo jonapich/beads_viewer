@@ -178,6 +178,68 @@ describe("placement and context rows", () => {
   });
 });
 
+describe("handed-off sources under their follow-up", () => {
+  const handed = (id: string, by: string, over: Partial<ListItem> = {}) =>
+    mkItem(id, { status: "closed", signoff: "handed_off", signoff_resolved_by: by, ...over });
+
+  it("nests a source from another epic dimmed under its follow-up, first among its kids", () => {
+    // src lives in epic1; its follow-up fu is in epic2 and has a child of its own.
+    const resp = mkResponse(
+      [mkItem("epic1", { issue_type: "epic", status: "closed" }), handed("src", "fu", { parent_id: "epic1" }), mkItem("epic2", { issue_type: "epic" }), mkItem("fu", { parent_id: "epic2" }), mkItem("kid", { parent_id: "fu" })],
+      ["epic1", "epic2"],
+      { epic2: ["fu"], fu: [["src", "resolves"], "kid"] },
+    );
+    const { rows } = run(buildIndex(resp));
+    // epic1 (closed) has nothing left to show: its only child moved.
+    expect(shape(rows)).toEqual(["epic2", "fu", "src", "kid"]);
+    const src = rows[2] as Extract<TreeRow, { kind: "issue" }>;
+    expect(src).toMatchObject({ context: true, depth: 2, edges: ["child", "resolves"], viaId: "fu" });
+    expect(rows[1]).toMatchObject({ context: false, hasKids: true });
+  });
+
+  it("shows the source undimmed when it matches itself", () => {
+    const resp = mkResponse([mkItem("fu"), handed("src", "fu")], ["fu"], { fu: [["src", "resolves"]] });
+    const { rows } = run(buildIndex(resp), { filters: { ...defaultFilters(), state: "closed" } });
+    expect(shape(rows)).toEqual(["fu", "src"]);
+    expect(rows[1]).toMatchObject({ context: false });
+  });
+
+  it("nests a chain A under B under C", () => {
+    const resp = mkResponse([handed("a", "b"), handed("b", "c"), mkItem("c")], ["c"], { c: [["b", "resolves"]], b: [["a", "resolves"]] });
+    const { rows } = run(buildIndex(resp));
+    expect(shape(rows)).toEqual(["c", "b", "a"]);
+    expect(rows.map((r) => (r.kind === "issue" ? [r.depth, r.context] : null))).toEqual([[0, false], [1, true], [2, true]]);
+    expect(rows[0]).toMatchObject({ descCount: 2 });
+  });
+
+  it("shows the follow-up as a context row when only the source matches", () => {
+    const resp = mkResponse([mkItem("fu", { priority: 3 }), handed("src", "fu")], ["fu"], { fu: [["src", "resolves"]] });
+    const { rows } = run(buildIndex(resp), { filters: { ...defaultFilters(), state: "closed", priority: [2] } });
+    expect(shape(rows)).toEqual(["fu", "src"]);
+    expect(rows[0]).toMatchObject({ context: true });
+    expect(rows[1]).toMatchObject({ context: false });
+  });
+
+  it("hides the pair when the follow-up is out and the source does not match either", () => {
+    const resp = mkResponse([mkItem("fu", { priority: 3 }), handed("src", "fu")], ["fu"], { fu: [["src", "resolves"]] });
+    expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), priority: [0] } }).rows)).toEqual([]);
+  });
+
+  it("keeps a source whose follow-up is not in the list where the server put it", () => {
+    // No resolves edge: the server left src under its parent because "ghost" is not listed.
+    const resp = mkResponse([mkItem("e"), handed("src", "ghost", { parent_id: "e" })], ["e"], { e: ["src"] });
+    expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), state: "closed" } }).rows)).toEqual(["e", "src"]);
+  });
+
+  it("findPath reaches a dimmed source through its follow-up", () => {
+    const resp = mkResponse([mkItem("fu"), handed("src", "fu")], ["fu"], { fu: [["src", "resolves"]] });
+    const ix = buildIndex(resp);
+    const matches = new Set(["fu"]);
+    const order = makeTreeOrder(ix.tree, ix.byId, compare);
+    expect(findPath(order, subtreeInfo(ix.tree.children, ix.byId, matches), "src")).toEqual(["fu"]);
+  });
+});
+
 describe("cycle guard", () => {
   it("renders a 2-cycle once, then a cycle row", () => {
     const resp = mkResponse([mkItem("p"), mkItem("q")], ["p"], { p: [["q", "block"]], q: [["p", "block"]] });

@@ -225,18 +225,21 @@ export interface ListItem {
 
 /**
  * One child of a tree node. "child" is a parent-child dependency; "block" means
- * the node blocks the child.
+ * the node blocks the child; "resolves" means the node is the follow-up bead that
+ * resolves the child's disputed sign-off (the child carries signoff "handed_off"
+ * and signoff_resolved_by = the node).
  */
 export interface TreeEdge {
   id: string;
-  /** "child" | "block" */
+  /** "child" | "block" | "resolves" */
   kind: string;
 }
 
 /**
  * The list tree as adjacency. An OPEN blocked issue appears under each of its
  * in-list active blockers (kind "block") instead of under its parent (a closed
- * issue is not blocked and stays under its parent), so the same id can
+ * issue is not blocked and stays under its parent). A handed-off source sits once
+ * under its in-list follow-up (kind "resolves"), in any epic. So the same id can
  * have several parents: render lazily (only expanded nodes) and stop at an id
  * already on the current path. Nodes without children are absent from `children`.
  */

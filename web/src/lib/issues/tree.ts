@@ -1,7 +1,10 @@
 import type { ListItem, ListTree, TreeEdge } from "../api/types";
 import { isBlockedAny, needsAnswer } from "./model";
 
-export type EdgeKind = "child" | "block";
+export type EdgeKind = "child" | "block" | "resolves";
+
+/** The server's edge kind as one the tree renders; an unknown kind is a plain child. */
+const edgeKindOf = (kind: string): EdgeKind => (kind === "block" || kind === "resolves" ? kind : "child");
 export type Attention = "danger" | "warning";
 
 export interface IssueRow {
@@ -18,7 +21,7 @@ export interface IssueRow {
   group: number;
   /** The edge kind of each step from the root, so edges.length === depth. */
   edges: EdgeKind[];
-  /** The id of the parent row (the blocker when the last edge is "block"). */
+  /** The id of the parent row (the blocker when the last edge is "block", the follow-up when it is "resolves"). */
   viaId: string | null;
   hasKids: boolean;
   expanded: boolean;
@@ -163,6 +166,17 @@ export function subtreeInfo(
       }
     }
   }
+  // A handed-off source always shows under its follow-up whenever that is shown
+  // (a dimmed context row when the source itself does not match), and so does the
+  // source's own source down a chain: the pair stays readable under any filter.
+  for (let i = 0; i < queue.length; i++) {
+    for (const e of kidsOf(children, queue[i] as string)) {
+      if (e.kind === "resolves" && byId.has(e.id) && !has.has(e.id)) {
+        has.add(e.id);
+        queue.push(e.id);
+      }
+    }
+  }
 
   // The DFS runs on an explicit stack: a chain thousands deep must not overflow
   // the JS call stack. A frame is one node being counted.
@@ -219,7 +233,7 @@ export function subtreeInfo(
 
 export interface TreeOrder {
   roots(): string[];
-  /** Child edges first, then block edges, each sorted by the comparator; one entry per id. */
+  /** Resolved sources first, then child edges, then block edges, each sorted by the comparator; one entry per id. */
   kids(id: string): OrderedEdge[];
 }
 
@@ -236,7 +250,7 @@ export function makeTreeOrder(
   const cache = new Map<string, OrderedEdge[]>();
   const pick = (edges: readonly TreeEdge[], kind: EdgeKind): OrderedEdge[] =>
     edges
-      .filter((e) => (e.kind === "block" ? "block" : "child") === kind && byId.has(e.id))
+      .filter((e) => edgeKindOf(e.kind) === kind && byId.has(e.id))
       .map((e) => byId.get(e.id) as ListItem)
       .sort(compare)
       .map((i) => ({ id: i.id, kind }));
@@ -254,7 +268,7 @@ export function makeTreeOrder(
       if (!list) {
         const edges = kidsOf(tree.children, id);
         const seen = new Set<string>();
-        list = [...pick(edges, "child"), ...pick(edges, "block")].filter((e) => !seen.has(e.id) && !!seen.add(e.id));
+        list = [...pick(edges, "resolves"), ...pick(edges, "child"), ...pick(edges, "block")].filter((e) => !seen.has(e.id) && !!seen.add(e.id));
         cache.set(id, list);
       }
       return list;
@@ -279,8 +293,9 @@ export interface FlattenArgs {
 /**
  * Walks the server's tree placement into display rows. The server already puts
  * every issue (a blocked one under each of its blockers, else under its
- * parent); the client only sorts and walks. An issue shows when it or a
- * descendant matches; a non-matching one is a context row. An id that is
+ * parent; a handed-off source under its follow-up); the client only sorts and
+ * walks. An issue shows when it or a descendant matches, or when it is a
+ * handed-off source of a shown issue; a non-matching one is a context row. An id that is
  * already on the path becomes a cycle row, so any graph terminates.
  */
 export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boolean } {

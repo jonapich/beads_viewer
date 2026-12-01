@@ -174,15 +174,18 @@ type ListItem struct {
 // ListTree is the list's tree as adjacency, so the payload stays O(items+edges).
 // An OPEN blocked issue is listed as a child of EACH of its in-list active
 // blockers (kind "block"), not under its parent (a closed issue is not blocked
-// and stays under its parent); the client renders the same id under
+// and stays under its parent); a handed-off source is listed once, under the
+// follow-up named by its SignoffResolvedBy (kind "resolves") when that
+// follow-up is in the list. The client renders the same id under
 // several parents, lazily, and stops at an id already on the current path.
 type ListTree struct {
 	Roots    []string              `json:"roots"`
 	Children map[string][]TreeEdge `json:"children"`
 }
 
-// TreeEdge is one child of a tree node. Kind is "child" (parent-child) or
-// "block" (the node blocks the child).
+// TreeEdge is one child of a tree node. Kind is "child" (parent-child),
+// "block" (the node blocks the child) or "resolves" (the node is the follow-up
+// that resolves the child's disputed sign-off).
 type TreeEdge struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`

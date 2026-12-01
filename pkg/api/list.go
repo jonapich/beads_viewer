@@ -14,7 +14,23 @@ import (
 const (
 	edgeChild = "child"
 	edgeBlock = "block"
+	// edgeResolves puts a handed-off source (signoff handed_off, metadata
+	// signoff_resolved_by) under the follow-up bead that resolves its dispute.
+	edgeResolves = "resolves"
 )
+
+// edgeRank orders the edge kinds under one node: the disputed source right
+// under its resolver, then children, then the issues it blocks.
+func edgeRank(kind string) int {
+	switch kind {
+	case edgeResolves:
+		return 0
+	case edgeChild:
+		return 1
+	default:
+		return 2
+	}
+}
 
 // listIndex is the per-View, lazily built list state: the DTO items and the
 // strings /search matches against. Both are over Snap.ViewIssues (the recipe
@@ -107,11 +123,15 @@ func buildListIndex(snap *snapshot.Snapshot) *listIndex {
 // buildListTree places every item in the approved list tree (mock-list
 // buildTree mode "every"):
 //
-//  1. An OPEN item with active blockers that are in the item set goes under
+//  1. A handed-off source (SignoffResolvedBy names another item in the set)
+//     goes under that follow-up (edge kind "resolves"), wherever the follow-up
+//     lives: the dispute and its resolver read as one pair, even across epics.
+//     When the follow-up is not in the set, rules 2 to 4 apply as usual.
+//  2. An OPEN item with active blockers that are in the item set goes under
 //     EACH of them (edge kind "block"), not under its parent and not as a root.
 //     A closed item is not blocked, whatever its dependencies say.
-//  2. Otherwise an item with a parent in the set goes under it (kind "child").
-//  3. Otherwise it is a root.
+//  3. Otherwise an item with a parent in the set goes under it (kind "child").
+//  4. Otherwise it is a root.
 //
 // The server decides placement; the client renders the same id under several
 // parents, lazily, stopping at an id already on the current path. The payload
@@ -128,6 +148,12 @@ func buildListTree(items []ListItem) *ListTree {
 	var roots []string
 	for i := range items {
 		it := &items[i]
+		if r := it.SignoffResolvedBy; r != "" && r != it.ID {
+			if _, ok := byID[r]; ok {
+				children[r] = append(children[r], TreeEdge{ID: it.ID, Kind: edgeResolves})
+				continue
+			}
+		}
 		// Only an OPEN item is "blocked": a closed item whose blocker is still
 		// open keeps its place under its parent (its BlockedBy stays as data).
 		var blockers []*ListItem
@@ -150,12 +176,12 @@ func buildListTree(items []ListItem) *ListTree {
 		}
 	}
 
-	// Deterministic order: child edges first, then block edges; within each,
-	// priority ascending, then id.
+	// Deterministic order: resolves edges, then child edges, then block edges;
+	// within each, priority ascending, then id.
 	for id, edges := range children {
 		sort.SliceStable(edges, func(a, b int) bool {
-			if edges[a].Kind != edges[b].Kind {
-				return edges[a].Kind == edgeChild
+			if ra, rb := edgeRank(edges[a].Kind), edgeRank(edges[b].Kind); ra != rb {
+				return ra < rb
 			}
 			pa, pb := byID[edges[a].ID].Priority, byID[edges[b].ID].Priority
 			if pa != pb {

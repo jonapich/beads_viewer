@@ -14,7 +14,7 @@
     row: IssueRow;
     item: ListItem;
     index: IssueIndex;
-    /** The parent row's issue, for the "Blocked by" hint on a blocked placement. */
+    /** The parent row's issue, for the "Blocked by" / "resolved by" hint on a blocked or resolved placement. */
     via: ListItem | undefined;
     now: number;
     selected: boolean;
@@ -63,6 +63,8 @@
     </span>
     {#if edge === "block"}
       <span class="conn" title={via ? `Blocked by ${via.id} ${via.title}` : "Blocked"}>⤷</span>
+    {:else if edge === "resolves"}
+      <span class="conn res" title={via ? `Disputed sign-off, resolved by ${via.id} ${via.title}` : "Disputed sign-off, resolved by its parent"}>↳</span>
     {/if}
     {#if row.hasKids}
       <button
@@ -160,6 +162,9 @@
     flex: none;
     text-align: center;
     font-size: var(--text-sm);
+  }
+  .conn.res {
+    color: var(--text-muted);
   }
   .caret,
   .caret-sp {

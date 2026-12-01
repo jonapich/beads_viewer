@@ -25,7 +25,7 @@ export function mkItem(id: string, over: Partial<ListItem> = {}): ListItem {
 export function mkResponse(
   items: ListItem[],
   roots: string[],
-  children: Record<string, Array<string | [string, "child" | "block"]>> = {},
+  children: Record<string, Array<string | [string, "child" | "block" | "resolves"]>> = {},
 ): IssuesResponse {
   const tree: ListTree = { roots, children: {} };
   for (const [p, kids] of Object.entries(children)) {
