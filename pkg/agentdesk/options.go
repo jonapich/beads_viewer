@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/Dicklesworthstone/beads_viewer/pkg/model"
 )
 
 // Option is one answer offered by an awaiting bead.
@@ -15,6 +17,62 @@ type Option struct {
 
 // maxOptions bounds the letters a..h an answer can be picked with.
 const maxOptions = 8
+
+const (
+	// MetaChoices is the metadata key bd writes for `--choice`: a JSON array of
+	// {key, text, recommended}.
+	MetaChoices = "choices"
+	// MetaFreeText is the metadata key bd writes for `--free-text`: true.
+	MetaFreeText = "free_text"
+
+	// OptionsFromMetadata and OptionsFromDescription say where QuestionOptions
+	// read the options from.
+	OptionsFromMetadata    = "metadata"
+	OptionsFromDescription = "description"
+)
+
+// QuestionOptions returns the answers a question bead offers: bd's metadata
+// choices first, then the description parser for beads filed before them.
+// freeText reports a bead bd recorded as answered in prose; its description is
+// not parsed. from is OptionsFromMetadata or OptionsFromDescription when opts
+// is not empty, else "".
+func QuestionOptions(issue model.Issue) (opts []Option, from string, freeText bool) {
+	meta := issue.MetadataMap()
+	if opts = metadataChoices(meta); opts != nil {
+		return opts, OptionsFromMetadata, false
+	}
+	if b, _ := meta[MetaFreeText].(bool); b {
+		return nil, "", true
+	}
+	if opts = ParseOptions(issue.Description); opts != nil {
+		return opts, OptionsFromDescription, false
+	}
+	return nil, "", false
+}
+
+// metadataChoices decodes metadata.choices. A value that is not an array of 2
+// to maxOptions entries with a text each counts as absent (nil).
+func metadataChoices(meta map[string]any) []Option {
+	entries, _ := meta[MetaChoices].([]any)
+	if len(entries) < 2 || len(entries) > maxOptions {
+		return nil
+	}
+	opts := make([]Option, 0, len(entries))
+	for i, raw := range entries {
+		entry, _ := raw.(map[string]any)
+		text := strings.TrimSpace(metaString(entry, "text"))
+		if text == "" {
+			return nil
+		}
+		key := strings.TrimSpace(metaString(entry, "key"))
+		if key == "" {
+			key = string(rune('a' + i))
+		}
+		rec, _ := entry["recommended"].(bool)
+		opts = append(opts, Option{Key: key, Text: text, Recommended: rec})
+	}
+	return opts
+}
 
 var (
 	// "Options:", "Options (pick one):", "Option:" — the header that starts the list.

@@ -414,6 +414,10 @@ export interface InboxItem {
   answer?: QuestionAnswer;
   links?: Link[];
   options?: DecisionOption[];
+  /** Where the options came from, "metadata" (bd --choice) or "description" (parsed); absent when there are none. */
+  options_from?: string;
+  /** bd recorded the question as answered in prose (--free-text): no options, an answer needs free text. */
+  free_text?: boolean;
   /** RFC 3339 */
   updated_at: string;
   /**
@@ -609,8 +613,12 @@ export interface DecisionInfo {
   answer?: QuestionAnswer;
   /** The description's "Question: ...?" sentence; absent when it has none (fall back to the title). */
   question?: string;
-  /** Empty when the description offers none: an answer then needs free text. */
+  /** From the bead's metadata choices (bd --choice), else parsed from the description; empty when it offers none: an answer then needs free text. */
   options: DecisionOption[];
+  /** Where the options came from, "metadata" (bd --choice) or "description" (parsed); absent when there are none. */
+  options_from?: string;
+  /** bd recorded the question as answered in prose (--free-text): only the answer box is shown. */
+  free_text?: boolean;
 }
 
 /**

@@ -33,6 +33,7 @@
               "text": "detailed"
             }
           ],
+          "options_from": "description",
           "priority": 1,
           "ready_to_judge": true,
           "status": "open",
@@ -78,6 +79,7 @@
               "text": "one set"
             }
           ],
+          "options_from": "description",
           "priority": 2,
           "ready_to_judge": true,
           "status": "open",
@@ -103,6 +105,7 @@
               "text": "Adyen: better EU rates"
             }
           ],
+          "options_from": "description",
           "priority": 2,
           "ready_to_judge": false,
           "status": "open",

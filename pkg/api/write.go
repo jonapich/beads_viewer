@@ -201,9 +201,10 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 				return
 			}
 		} else if req.option != "" {
-			// Parsed again rather than read from d: an answered question's card
-			// hides the options, but it can still be answered with one.
-			options := agentdesk.ParseOptions(issue.Description)
+			// Read again rather than taken from d: an answered question's card
+			// hides the options, but it can still be answered with one. A
+			// free-text question has none, so any option is refused.
+			options, _, _ := agentdesk.QuestionOptions(*issue)
 			i := slices.IndexFunc(options, func(o agentdesk.Option) bool { return o.Key == req.option })
 			if i < 0 {
 				writeError(w, http.StatusBadRequest, "bad_request", "option "+req.option+" is not one of the options of "+id)

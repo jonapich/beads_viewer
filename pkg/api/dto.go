@@ -285,9 +285,15 @@ type DecisionInfo struct {
 	// Question is the description's "Question: ...?" sentence; absent when it
 	// has none (the client falls back to the title).
 	Question string `json:"question,omitempty"`
-	// Options are parsed from the description; empty when it offers none, in
-	// which case an answer needs free text.
+	// Options come from the bead's metadata choices (bd --choice), else are
+	// parsed from the description; empty when it offers none, in which case an
+	// answer needs free text.
 	Options []agentdesk.Option `json:"options"`
+	// OptionsFrom is "metadata" or "description" when Options is not empty.
+	OptionsFrom string `json:"options_from,omitempty"`
+	// FreeText: bd recorded the question as answered in prose (--free-text);
+	// the card shows only the answer box and the description is not parsed.
+	FreeText bool `json:"free_text,omitempty"`
 }
 
 // CommentDTO is one comment, with its bd kind header split off. Text is the

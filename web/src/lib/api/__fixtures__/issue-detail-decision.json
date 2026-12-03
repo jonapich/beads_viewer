@@ -43,6 +43,7 @@
         "text": "Adyen: better EU rates"
       }
     ],
+    "options_from": "description",
     "question": "Which provider should we use?",
     "ready_to_judge": false,
     "waiting": false

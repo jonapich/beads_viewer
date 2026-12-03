@@ -94,7 +94,7 @@
         </button>
       {/each}
     </div>
-  {:else}
+  {:else if !decision.free_text}
     <p class="faint">The description offers no options; an answer needs free text.</p>
   {/if}
   <label class="lab" for="answer-text-{issueId}">{options.length > 0 ? "Add a note (optional)" : "Your answer"}</label>

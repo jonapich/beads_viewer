@@ -24,12 +24,18 @@ type InboxItem struct {
 	// Waiting: the agent owes the user something, or the user has answered and
 	// the agent has not acted yet. WaitingOn says what; Wait is the recorded
 	// wait, Answer the user's answer when that is the reason.
-	Waiting   bool      `json:"waiting"`
-	WaitingOn string    `json:"waiting_on,omitempty"`
-	Wait      *Wait     `json:"wait,omitempty"`
-	Answer    *Answer   `json:"answer,omitempty"`
-	Links     []Link    `json:"links,omitempty"`
-	Options   []Option  `json:"options,omitempty"`
+	Waiting   bool     `json:"waiting"`
+	WaitingOn string   `json:"waiting_on,omitempty"`
+	Wait      *Wait    `json:"wait,omitempty"`
+	Answer    *Answer  `json:"answer,omitempty"`
+	Links     []Link   `json:"links,omitempty"`
+	Options   []Option `json:"options,omitempty"`
+	// OptionsFrom says where Options came from: "metadata" (bd's --choice) or
+	// "description" (parsed from the text); absent when there are none.
+	OptionsFrom string `json:"options_from,omitempty"`
+	// FreeText: bd recorded the question as answered in prose (--free-text), so
+	// it offers no options and the description is not parsed.
+	FreeText  bool      `json:"free_text,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 	// Deferred: the user set the question aside (bd defer, or a defer_until in the
 	// future). It is not work for the user, whatever its readiness says, and it
@@ -127,7 +133,7 @@ func BuildInboxAt(issues []model.Issue, labels []string, now time.Time) Inbox {
 		// Design beads offer options too once there is something to judge. An
 		// answered question shows the answer instead of the options.
 		if rd.Answer == nil {
-			item.Options = ParseOptions(issue.Description)
+			item.Options, item.OptionsFrom, item.FreeText = QuestionOptions(*issue)
 		}
 		item.Deferred = DeferredAt(*issue, now)
 		if item.Deferred {

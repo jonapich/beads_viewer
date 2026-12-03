@@ -217,10 +217,14 @@ func robotInboxSchema() map[string]interface{} {
 			"awaiting_labels": schemaArrayOf(schemaStr()),
 			"priority":        schemaInt(), "status": schemaStr(), "epic": schemaStr(),
 			"ready_to_judge": schemaBool(), "waiting": schemaBool(), "waiting_on": schemaStr(),
-			"wait":       wait,
-			"answer":     answer,
-			"links":      schemaArrayOf(link),
-			"options":    schemaArrayOf(option),
+			"wait":    wait,
+			"answer":  answer,
+			"links":   schemaArrayOf(link),
+			"options": schemaArrayOf(option),
+			// "metadata" (bd --choice) or "description" (parsed); absent with no options.
+			"options_from": schemaStr(),
+			// bd recorded the question as answered in prose (--free-text).
+			"free_text":  schemaBool(),
 			"updated_at": schemaTime(),
 		},
 		"required": []string{"id", "title", "label", "category", "awaiting_labels", "priority", "status", "ready_to_judge", "waiting", "updated_at"},

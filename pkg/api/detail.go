@@ -286,9 +286,11 @@ func decisionOf(issue *model.Issue) *DecisionInfo {
 	}
 	// An answered question shows the answer, not the options again.
 	if rd.Answer == nil {
-		if opts := agentdesk.ParseOptions(issue.Description); opts != nil {
+		opts, from, freeText := agentdesk.QuestionOptions(*issue)
+		if opts != nil {
 			info.Options = opts
 		}
+		info.OptionsFrom, info.FreeText = from, freeText
 	}
 	return info
 }
