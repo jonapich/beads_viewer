@@ -141,6 +141,9 @@ export const GLOSSARY_DESCRIPTION = "The lifeline keeps a lease alive; written a
 export const refsDescription = (summary: string, prefix: string): string =>
   `Read ${summary} first; the same id in a code span: ` + "`" + summary + "`" + `. And ${prefix}-zzzzz, which the tracker does not have.`;
 
+/** The id prefix of the fixture tracker (`bd init --prefix`). */
+export const ID_PREFIX = "e2e";
+
 /** The files the "Captured target" bead names, relative to the tracker directory. */
 export const CAPTURE_DIR = ".beads/captures/e2e";
 
@@ -274,7 +277,7 @@ const SLICE_METADATA = JSON.stringify({
 export function buildFixture(bdExe: string, dir: string): Manifest {
   mkdirSync(dir, { recursive: true });
   execFileSync("git", ["init", "-q"], { cwd: dir, env: childEnv(bdExe), windowsHide: true, stdio: "ignore" });
-  bd(bdExe, dir, "init", "--non-interactive", "--skip-hooks", "--prefix", "e2e");
+  bd(bdExe, dir, "init", "--non-interactive", "--skip-hooks", "--prefix", ID_PREFIX);
   // bv watches only the JSONL file; the tests export it explicitly, never wait for bd's throttled auto-export.
   bd(bdExe, dir, "config", "set", "export.auto", "false");
 
@@ -287,7 +290,7 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   const payform = create(TITLES.payform, "--type", "feature", "--priority", "1", "--parent", epic, "--assignee", "Alice");
   const summary = create(TITLES.summary, "--type", "task", "--parent", epic, "--description", GLOSSARY_DESCRIPTION);
   const refs = create(TITLES.refs, "--type", "task", "--priority", "4");
-  bd(bdExe, dir, "update", refs, "--description", refsDescription(summary, "e2e"));
+  bd(bdExe, dir, "update", refs, "--description", refsDescription(summary, ID_PREFIX));
   const bug = create(TITLES.bug, "--type", "bug", "--priority", "2");
   const oldtask = create(TITLES.oldtask, "--type", "task");
   const signoff = create(TITLES.signoff, "--type", "task", "--label", "needs-signoff");

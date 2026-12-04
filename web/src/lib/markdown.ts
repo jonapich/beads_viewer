@@ -46,7 +46,7 @@ export type Inline =
   | { t: "term"; v: string; entry: GlossaryEntry; strong: boolean }
   /**
    * The id of a bead of the tracker found in a text or strong run, or a code span that is wholly one
-   * (lib/beadrefs.ts markInlines). parseInline never produces it. strong: it came from a **strong**
+   * (lib/beadrefs.ts markRefInlines). parseInline never produces it. strong: it came from a **strong**
    * run; code: it came from a code span and keeps the code look.
    */
   | { t: "bead"; id: string; strong: boolean; code: boolean };

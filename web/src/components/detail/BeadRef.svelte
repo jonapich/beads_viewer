@@ -47,10 +47,15 @@
     text-decoration: underline;
     background: var(--accent-subtle);
   }
+  /* Same look as the other code spans (Inlines, FileRef): the link takes the code's size, not .bref's own em on top of it. */
   code {
+    font-size: var(--text-sm);
     background: var(--bg-subtle);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     padding: 0 4px;
+  }
+  code .bref {
+    font-size: inherit;
   }
 </style>

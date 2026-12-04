@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { backBead, beadModal, closeBead, openBead, topBead } from "../../lib/bead-modal.svelte";
   import { route } from "../../lib/router/router.svelte";
+  import { session } from "../../lib/session.svelte";
   // This is the issue page itself, on purpose: the modal looks and behaves like /issues/<id> because it is that component.
   import IssueDetail from "../../views/IssueDetail.svelte";
 
@@ -37,13 +38,25 @@
     if (hit) closeBead();
   }
 
+  // The modal is not mounted under the session guard: it must not cover the signed-out screen.
+  $effect(() => {
+    if (session.status === "signed-out") untrack(closeBead);
+  });
+
   // Every plain click on a link to another issue inside the panel (a related bead, the parent, an id in text) swaps the content.
+  // Same guards as the router's click handler (router.svelte.ts): a link that opens a tab or downloads is left alone.
   function intercept(e: MouseEvent): void {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
     if (!(a instanceof HTMLAnchorElement) || a.hasAttribute("data-page-link") || a.origin !== location.origin) return;
+    if (a.hasAttribute("download") || (a.target && a.target !== "_self")) return;
+    if (a.pathname.startsWith("/api") || a.pathname.startsWith("/auth")) return;
     const m = /^\/issues\/([^/]+)$/.exec(a.pathname);
-    if (!m || m[1] === undefined) return;
+    if (!m || m[1] === undefined) {
+      // Any other page: the router navigates. Close here too, as the path may be the one already shown (no route change then).
+      closeBead();
+      return;
+    }
     e.preventDefault();
     openBead(decodeURIComponent(m[1]));
   }
@@ -53,8 +66,9 @@
   <!-- The backdrop closes on a mouse press and release on itself; the X button is the accessible way to close. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="bm-back" data-bead-modal onpointerdown={onbackdroppress} onclick={onbackdropclick}>
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <div class="bm" role="dialog" aria-modal="true" aria-label="Issue {top}" tabindex="-1" onclick={intercept}>
+    <!-- Never focused (mouse only, no keyboard route): the click handler only intercepts links inside, which are focusable themselves. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+    <div class="bm" role="dialog" aria-modal="true" aria-label="Issue {top}" onclick={intercept}>
       <div class="bm-bar">
         {#if beadModal.stack.length > 1}
           <button type="button" class="tb" data-bead-back onclick={backBead}>&lsaquo; Back</button>
@@ -90,9 +104,6 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-pop);
     overflow: hidden;
-  }
-  .bm:focus {
-    outline: none;
   }
   .bm-bar {
     flex: none;
