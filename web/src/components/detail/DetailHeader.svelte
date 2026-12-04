@@ -37,6 +37,8 @@
   const titleError = $derived(edits.error(detail.id, "title"));
   const titleSaving = $derived(edits.isSaving(detail.id, "title"));
   const titleProblem = $derived(titleEdit ? editProblem("title", titleEdit.draft) : "");
+  // The header's own element: focus is looked up inside it, not in the document (the page and the bead modal over it each hold one).
+  let root = $state<HTMLElement>();
   let pencil = $state<HTMLButtonElement>();
   let titleInput = $state<HTMLInputElement>();
 
@@ -102,18 +104,18 @@
   /** Retry or Save mine on the status panel; focus goes back to the pill (the panel's button is gone). */
   async function commitStatus(mode: "mine" | "retry"): Promise<void> {
     await (mode === "mine" ? edits.saveMine(detail.id, "status") : edits.save(detail.id, "status"));
-    void refocus(() => document.querySelector<HTMLElement>("button[data-status-anchor]"));
+    void refocus(() => root?.querySelector<HTMLElement>("button[data-status-anchor]"));
   }
 
   /** Dismiss or Discard on the status panel: the panel (and its button) is gone, focus goes back to the status pill. */
   function dismissStatus(): void {
     edits.cancel(detail.id, "status");
-    void refocus(() => document.querySelector<HTMLElement>("button[data-status-anchor]"));
+    void refocus(() => root?.querySelector<HTMLElement>("button[data-status-anchor]"));
   }
 
 </script>
 
-<header class="head">
+<header class="head" bind:this={root}>
   {#if parent}
     <nav class="crumb" aria-label="Parent">
       {#if parent.missing}

@@ -43,7 +43,13 @@ export type Inline =
    * A glossary term found in a text or strong run (lib/glossary.ts markInlines). parseInline never
    * produces it. v is the matched text as written; strong: it came from a **strong** run.
    */
-  | { t: "term"; v: string; entry: GlossaryEntry; strong: boolean };
+  | { t: "term"; v: string; entry: GlossaryEntry; strong: boolean }
+  /**
+   * The id of a bead of the tracker found in a text or strong run, or a code span that is wholly one
+   * (lib/beadrefs.ts markInlines). parseInline never produces it. strong: it came from a **strong**
+   * run; code: it came from a code span and keeps the code look.
+   */
+  | { t: "bead"; id: string; strong: boolean; code: boolean };
 
 export type Block =
   | { t: "p"; c: Inline[] }

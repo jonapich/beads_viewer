@@ -1,11 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import BeadCard from "./components/detail/BeadCard.svelte";
+  import BeadModal from "./components/detail/BeadModal.svelte";
   import GlossaryCard from "./components/detail/GlossaryCard.svelte";
   import Lightbox from "./components/files/Lightbox.svelte";
   import Header from "./components/Header.svelte";
   import Nav from "./components/Nav.svelte";
   import SignedOut from "./components/SignedOut.svelte";
   import Toasts from "./components/Toasts.svelte";
+  import { startBeadRefs } from "./lib/beadrefs.svelte";
   import { startNavCounts } from "./lib/desk/nav-counts.svelte";
   import { startFileStats } from "./lib/files.svelte";
   import { startGlossary } from "./lib/glossary.svelte";
@@ -21,6 +24,7 @@
     const stopNavCounts = startNavCounts();
     const stopFileStats = startFileStats();
     const stopGlossary = startGlossary();
+    const stopBeadRefs = startBeadRefs();
     // A restarted server means a new token, so re-check when the tab returns.
     const onVisible = () => {
       if (document.visibilityState === "visible") void refreshHealth();
@@ -32,6 +36,7 @@
       stopNavCounts();
       stopFileStats();
       stopGlossary();
+      stopBeadRefs();
       stopLive();
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -60,9 +65,12 @@
     </div>
   </div>
 {/if}
+<BeadModal />
 <Toasts />
 <Lightbox />
 <GlossaryCard />
+<!-- After the glossary card: an id inside a definition opens its card above the definition (same z-index, DOM order decides). -->
+<BeadCard />
 
 <style>
   .shell {

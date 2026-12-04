@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { markRefBlocks } from "../../lib/beadrefs";
+  import { getRefMatcher } from "../../lib/beadrefs.svelte";
   import { markBlocks } from "../../lib/glossary";
   import { getMatcher } from "../../lib/glossary.svelte";
   import { parseMarkdown } from "../../lib/markdown";
@@ -9,12 +11,16 @@
     src: string;
     /** Underline glossary terms (beads-xwk). Off inside the glossary card itself, so cards never nest. */
     glossary?: boolean;
+    /** Make bead ids of the tracker hoverable links that open the detail modal (beads-d3j). */
+    refs?: boolean;
   }
 
-  let { src, glossary = true }: Props = $props();
+  let { src, glossary = true, refs = true }: Props = $props();
 
   const parsed = $derived(parseMarkdown(src));
-  const blocks = $derived(glossary ? markBlocks(parsed, getMatcher()) : parsed);
+  // Ids first: the glossary treats "-" as a boundary, so a term "bead" would otherwise underline the one in "beads-xyz".
+  const withRefs = $derived(refs ? markRefBlocks(parsed, getRefMatcher()) : parsed);
+  const blocks = $derived(glossary ? markBlocks(withRefs, getMatcher()) : withRefs);
 </script>
 
 <!-- data-lightbox-group: the images of this text step together in the lightbox. -->

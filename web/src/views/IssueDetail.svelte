@@ -28,10 +28,15 @@
   import { route } from "../lib/router/router.svelte";
   import { toasts } from "../lib/toasts.svelte";
 
+  // The page takes its id from the route; the bead modal (BeadModal.svelte) embeds this very component and passes it.
+  let { id: idProp }: { id?: string } = $props();
+
   const feed = new DetailFeed();
 
   // /issues/a to /issues/b keeps this component, so everything follows the id.
-  const id = $derived(route.params["id"] ?? "");
+  const id = $derived(idProp ?? route.params["id"] ?? "");
+  // Focus is looked up inside this view, never in the document: the page and the modal over it each hold a copy.
+  let root = $state<HTMLElement>();
   $effect(() => {
     const current = id;
     untrack(() => feed.setId(current));
@@ -106,8 +111,8 @@
     if (ok) resolved[issue] = { kind, at: startedAt };
     await tick();
     if (!document.activeElement || document.activeElement === document.body) {
-      if (ok) document.querySelector<HTMLElement>("h1.title")?.focus({ preventScroll: true });
-      else refocusForm(document.querySelector('[data-needs="Decision"], [data-needs="Sign-off"]'));
+      if (ok) root?.querySelector<HTMLElement>("h1.title")?.focus({ preventScroll: true });
+      else refocusForm(root?.querySelector('[data-needs="Decision"], [data-needs="Sign-off"]') ?? null);
     }
   }
 
@@ -149,7 +154,7 @@
     pop = null;
     if (!restoreFocus || !p) return;
     await tick();
-    (p.el.isConnected ? p.el : document.querySelector<HTMLElement>('[data-pop-anchor="prio"]'))?.focus({ preventScroll: true });
+    (p.el.isConnected ? p.el : root?.querySelector<HTMLElement>('[data-pop-anchor="prio"]'))?.focus({ preventScroll: true });
   }
 
   /** After the write has landed, put focus back on the pill unless the user moved it elsewhere. */
@@ -157,7 +162,7 @@
     await write;
     await tick();
     if (!p || (document.activeElement && document.activeElement !== document.body)) return;
-    (p.el.isConnected ? p.el : document.querySelector<HTMLElement>('[data-pop-anchor="prio"]'))?.focus({ preventScroll: true });
+    (p.el.isConnected ? p.el : root?.querySelector<HTMLElement>('[data-pop-anchor="prio"]'))?.focus({ preventScroll: true });
   }
 
   // Every section starts collapsed. What the user opened or closed is kept per issue and section: a
@@ -169,7 +174,7 @@
   };
 </script>
 
-<div class="page">
+<div class="page" bind:this={root}>
   {#if notice}
     <div class="banner" role="note">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M8 7.2V11M8 5v.1" /></svg>

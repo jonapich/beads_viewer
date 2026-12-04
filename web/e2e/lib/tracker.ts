@@ -13,6 +13,8 @@ export interface Manifest {
   payform: string;
   /** "Order summary": child of the epic. Its description names the glossary terms (GLOSSARY_DESCRIPTION). */
   summary: string;
+  /** "Cross references": P4 task whose description names summary in plain text and in a code span, and an id the tracker lacks (refsDescription). Never written. */
+  refs: string;
   /** "Tax rounding off by a cent": standalone bug P2; the priority target. */
   bug: string;
   /** "Old closed task": closed; hidden by the default state filter. */
@@ -81,6 +83,7 @@ export const TITLES: Record<keyof Manifest, string> = {
   cart: "Cart model",
   payform: "Payment form",
   summary: "Order summary",
+  refs: "Cross references",
   bug: "Tax rounding off by a cent",
   oldtask: "Old closed task",
   signoff: "Ship the cart",
@@ -130,6 +133,13 @@ const PDF =
  * a term the glossary test adds itself. Both words are used nowhere else in the fixture.
  */
 export const GLOSSARY_DESCRIPTION = "The lifeline keeps a lease alive; written as `lifeline` in a code span it stays plain. A moonbeam is added to the glossary by the test.";
+
+/**
+ * The description of the "Cross references" bead (beads-d3j): the summary bead's id in plain text and in a code span, and an id in the same
+ * project that does not exist. Built after the bead is created, because it embeds ids bd generated.
+ */
+export const refsDescription = (summary: string, prefix: string): string =>
+  `Read ${summary} first; the same id in a code span: ` + "`" + summary + "`" + `. And ${prefix}-zzzzz, which the tracker does not have.`;
 
 /** The files the "Captured target" bead names, relative to the tracker directory. */
 export const CAPTURE_DIR = ".beads/captures/e2e";
@@ -276,6 +286,8 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   const cart = create(TITLES.cart, "--type", "task", "--parent", epic);
   const payform = create(TITLES.payform, "--type", "feature", "--priority", "1", "--parent", epic, "--assignee", "Alice");
   const summary = create(TITLES.summary, "--type", "task", "--parent", epic, "--description", GLOSSARY_DESCRIPTION);
+  const refs = create(TITLES.refs, "--type", "task", "--priority", "4");
+  bd(bdExe, dir, "update", refs, "--description", refsDescription(summary, "e2e"));
   const bug = create(TITLES.bug, "--type", "bug", "--priority", "2");
   const oldtask = create(TITLES.oldtask, "--type", "task");
   const signoff = create(TITLES.signoff, "--type", "task", "--label", "needs-signoff");
@@ -351,6 +363,7 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
     cart,
     payform,
     summary,
+    refs,
     bug,
     oldtask,
     signoff,
