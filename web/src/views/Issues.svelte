@@ -12,7 +12,8 @@
   import VirtualList from "../components/VirtualList.svelte";
   import { postAnswer, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../lib/api/client";
   import { IssueActions } from "../lib/issues/actions.svelte";
-  import { isDefaultFilters, matchingRoots } from "../lib/issues/filter";
+  import { isDefaultFilters } from "../lib/issues/filter";
+  import { EMPTY_VIEW, listView } from "../lib/issues/visible";
   import { IssuesFeed } from "../lib/issues/feed.svelte";
   import { reloadNotice } from "../lib/issues/reload-notice";
   import { IssueListState } from "../lib/issues/list-state.svelte";
@@ -136,19 +137,33 @@
     untrack(() => runner.run(q));
   });
 
-  // ---- derived chain: index -> matches (top-level rows) -> rows
+  // ---- derived chain: index -> view (what shows) -> rows
   const hasQuery = $derived(list.query.trim() !== "");
-  const compare = $derived(comparator(effectiveSort(list.sortPick, hasQuery), list.rank));
-  // The filters and the search judge the top-level rows only; what sits under an open row shows whatever they say.
-  const matches = $derived.by(() => {
-    if (!index) return new Set<string>();
+  // The top-level rows pass every facet, the rows below an open row only the State filter, and a parent that
+  // fails hides its subtree; a search reaches every issue, under its ancestors (see visible.ts).
+  const view = $derived.by(() => {
+    if (!index) return EMPTY_VIEW;
     // A query with no ranking yet (first request in flight, too long, failed) matches nothing.
-    if (hasQuery && list.rank === null) return new Set<string>();
-    return matchingRoots(index.tree.roots, index.byId, list.filters, list.sticky, hasQuery ? list.rank : null);
+    if (hasQuery && list.rank === null) return EMPTY_VIEW;
+    return listView(index.tree, index.byId, list.filters, list.sticky, hasQuery ? list.rank : null);
   });
-  const roots = $derived(index ? sortedRoots([...matches], index.byId, compare) : []);
-  const order = $derived(index ? makeTreeOrder(index.tree.children, index.byId, compare) : null);
-  const info = $derived(index ? subtreeInfo(index.tree.children, index.byId) : null);
+  const compare = $derived(comparator(effectiveSort(list.sortPick, hasQuery), view.rank ?? list.rank));
+  // A row the search forces open (an ancestor of a hit) has its own per-query collapse set: toggling it
+  // must not touch the saved expansion (list.expanded), which comes back when the query is cleared.
+  let queryClosed = $state.raw<Set<string>>(new Set());
+  $effect(() => {
+    void list.query;
+    queryClosed = new Set();
+  });
+  function toggleRow(id: string): void {
+    if (!view.open.has(id)) return list.toggle(id);
+    const next = new Set(queryClosed);
+    if (!next.delete(id)) next.add(id);
+    queryClosed = next;
+  }
+  const roots = $derived(index ? sortedRoots([...view.roots], index.byId, compare) : []);
+  const order = $derived(index ? makeTreeOrder(index.tree.children, index.byId, compare, view.keep) : null);
+  const info = $derived(index ? subtreeInfo(index.tree.children, index.byId, view.keep) : null);
 
   const shown = $derived.by((): { rows: TreeRow[]; truncated: boolean } => {
     if (!index || !order || !info || !list.hydrated) return { rows: [], truncated: false };
@@ -156,17 +171,14 @@
       roots,
       children: index.tree.children,
       byId: index.byId,
-      isExpanded: (id) => list.isExpanded(id),
+      isExpanded: (id) => (view.open.has(id) ? !queryClosed.has(id) : list.isExpanded(id)),
       compare,
       order,
       info,
     });
   });
 
-  const stats = $derived.by(() => {
-    if (!index) return summarize([]);
-    return summarize([...matches].flatMap((id) => index.byId.get(id) ?? []));
-  });
+  const stats = $derived(summarize(view.counted));
 
   const staleNotice = $derived(reloadNotice(feed.meta));
   const ready = $derived(list.hydrated && index !== null);
@@ -458,7 +470,7 @@
         selected={list.peek === r.id}
         query={list.query}
         {narrow}
-        ontoggle={(id) => list.toggle(id)}
+        ontoggle={toggleRow}
         onpeek={openPeek}
         {writes}
         busy={actions.isBusy(r.id)}

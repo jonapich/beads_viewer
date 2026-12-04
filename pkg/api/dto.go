@@ -163,9 +163,9 @@ type ListItem struct {
 	QuickWin    bool     `json:"quick_win,omitempty"`
 	IsBlocker   bool     `json:"is_blocker,omitempty"`
 	// Signoff is "pending", "approved", "disputed", "handed_off" or "waived" for
-	// beads in the sign-off flow. The client's "Active" state is: not closed, or
-	// sign-off pending or disputed (handed_off is settled: it waits on the
-	// follow-up named by SignoffResolvedBy).
+	// beads in the sign-off flow. The client's "Active" state is: not closed
+	// (beads-4qw); pending sign-offs are worked from the Desk. handed_off waits on
+	// the follow-up named by SignoffResolvedBy.
 	Signoff string `json:"signoff,omitempty"`
 	// SignoffResolvedBy is the follow-up bead a handed_off sign-off waits on.
 	SignoffResolvedBy string `json:"signoff_resolved_by,omitempty"`

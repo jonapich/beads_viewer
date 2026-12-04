@@ -127,7 +127,8 @@ test.describe("files in bead text", () => {
     await page.goto(`${rw.base}/desk?tab=signoff&id=${ids.captured}`);
     await expect(page.locator(".pane").locator("a.thumb.tile")).toHaveCount(2);
 
-    await page.goto(`${rw.base}/issues`);
+    // The captured bead is closed and awaits sign-off, which the default Active filter no longer lists (beads-4qw): ask for All.
+    await page.goto(`${rw.base}/issues?state=all`);
     await row(page, ids.captured).locator(".t-btn").click();
     const drawer = page.getByRole("complementary", { name: "Issue details" });
     await expect(drawer.locator("a.thumb.compact")).toHaveCount(2);

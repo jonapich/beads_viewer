@@ -1,6 +1,6 @@
 import type { ListItem } from "../api/types";
 
-/** "Active" is the default: not closed, plus closed issues still awaiting sign-off. */
+/** "Active" is the default: not closed (it differs from "Open" only by the sticky set). */
 export type StateFilter = "active" | "open" | "ready" | "closed" | "all";
 
 export const STATE_FILTERS: readonly StateFilter[] = ["active", "open", "ready", "closed", "all"];
@@ -42,16 +42,14 @@ export function isStateFilter(v: unknown): v is StateFilter {
 }
 
 /**
- * `sticky`: ids that stay in "Active" although they no longer qualify (a sign-off
- * just approved), so the row does not vanish under the cursor. The list state
+ * `sticky`: ids that stay in "Active" although they no longer qualify (a quick action
+ * just changed it), so the row does not vanish under the cursor. The list state
  * empties it whenever the filters or the query change.
  */
 export function stateMatches(item: ListItem, s: StateFilter, sticky?: ReadonlySet<string>): boolean {
   switch (s) {
     case "active":
-      // "disputed" stays in: it still needs attention. "handed_off" (a dispute a follow-up bead
-      // has taken over) is settled and drops out; the follow-up carries it.
-      return item.status !== "closed" || item.signoff === "pending" || item.signoff === "disputed" || !!sticky?.has(item.id);
+      return item.status !== "closed" || !!sticky?.has(item.id);
     case "open":
       return item.status !== "closed";
     case "ready":
@@ -66,7 +64,7 @@ export function stateMatches(item: ListItem, s: StateFilter, sticky?: ReadonlySe
 /**
  * Facets AND across chips; within one chip the included values are OR (a label chip with two labels matches either).
  * An excluded value hides the issue whatever the includes say. The list applies this to its top-level
- * rows only; the children of an open row are shown whatever the filters say.
+ * rows only; below them only the State rule (stateMatches) applies (see listView in visible.ts).
  */
 export function passesFilters(item: ListItem, f: ListFilters, sticky?: ReadonlySet<string>): boolean {
   if (!stateMatches(item, f.state, sticky)) return false;
@@ -77,26 +75,6 @@ export function passesFilters(item: ListItem, f: ListFilters, sticky?: ReadonlyS
   if (f.notType?.includes(item.issue_type)) return false;
   if (f.notLabel && item.labels.some((l) => f.notLabel?.includes(l))) return false;
   return true;
-}
-
-/**
- * The top-level rows the list shows: the roots that pass the filters and, with a search, are among
- * its `hits` (pass null for no search). Only the roots are judged: the list shows everything under
- * an open row whatever the filters and the search say.
- */
-export function matchingRoots(
-  roots: readonly string[],
-  byId: ReadonlyMap<string, ListItem>,
-  f: ListFilters,
-  sticky: ReadonlySet<string> | undefined,
-  hits: { has(id: string): boolean } | null,
-): Set<string> {
-  const out = new Set<string>();
-  for (const id of roots) {
-    const item = byId.get(id);
-    if (item && passesFilters(item, f, sticky) && (hits === null || hits.has(id))) out.add(id);
-  }
-  return out;
 }
 
 /** True when a query or any non-default filter is set. */

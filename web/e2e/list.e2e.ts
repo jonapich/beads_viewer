@@ -32,13 +32,13 @@ test.describe("issue list", () => {
     await expect(row(page, ids.epic)).toBeVisible();
   });
 
-  test("the filters match top-level rows only; opening a row shows all its children", async ({ page, rw, tracker: { ids } }) => {
+  test("the filters match top-level rows only; opening a row shows its children whatever their type", async ({ page, rw, tracker: { ids } }) => {
     // Type epic: the epic is top-level and matches; its task children do not, and are not listed on their own.
     await page.goto(`${rw.base}/issues?type=epic`);
     await expect(row(page, ids.epic)).toBeVisible();
     await expect(row(page, ids.bug)).toBeHidden();
     await expect(row(page, ids.cart)).toBeHidden();
-    // Opening it lists every child (tasks), although the filter says epic only.
+    // Opening it lists its open children (tasks), although the filter says epic only.
     await row(page, ids.epic).getByRole("button", { name: `Expand ${ids.epic}` }).click();
     await expect(row(page, ids.cart)).toBeVisible();
     await expect(row(page, ids.summary)).toBeVisible();
@@ -60,7 +60,7 @@ test.describe("issue list", () => {
   });
 
   test("the state filter shows and hides closed issues",async ({ page, tracker: { ids } }) => {
-    // Active (the default) leaves out closed issues that need no sign-off.
+    // Active (the default) leaves out every closed issue, sign-off or not.
     await expect(row(page, ids.bug)).toBeVisible();
     await expect(row(page, ids.oldtask)).toBeHidden();
 

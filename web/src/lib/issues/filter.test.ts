@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { defaultFilters, isDefaultFilters, isTriggered, matchingRoots, passesFilters, stateMatches, type ListFilters } from "./filter";
+import { defaultFilters, isDefaultFilters, isTriggered, passesFilters, stateMatches, type ListFilters } from "./filter";
 import { mkItem } from "./test-helpers";
 
 describe("State filter", () => {
-  it("Active is not closed, plus closed awaiting sign-off", () => {
+  it("Active is not closed, whatever a closed issue's sign-off says", () => {
     expect(stateMatches(mkItem("a"), "active")).toBe(true);
     expect(stateMatches(mkItem("a", { status: "in_progress" }), "active")).toBe(true);
     expect(stateMatches(mkItem("a", { status: "closed" }), "active")).toBe(false);
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "none" }), "active")).toBe(false);
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "approved" }), "active")).toBe(false);
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "waived" }), "active")).toBe(false);
-    expect(stateMatches(mkItem("a", { status: "closed", signoff: "pending" }), "active")).toBe(true);
-    expect(stateMatches(mkItem("a", { status: "closed", signoff: "disputed" }), "active")).toBe(true);
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "pending" }), "active")).toBe(false);
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "disputed" }), "active")).toBe(false);
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "pending" }), "open")).toBe(false);
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "pending" }), "closed")).toBe(true);
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "disputed" }), "all")).toBe(true);
   });
 
   it("Active drops a closed issue whose dispute a follow-up has taken over (handed_off)", () => {
@@ -81,46 +84,6 @@ describe("excluded values", () => {
     expect(isDefaultFilters(f({ notType: ["epic"] }))).toBe(false);
     expect(isTriggered("", f({ notLabel: ["x"] }))).toBe(true);
     expect(isDefaultFilters(f({ notType: [], notLabel: [], notPriority: [] }))).toBe(true);
-  });
-});
-
-describe("matchingRoots", () => {
-  const items = [
-    mkItem("epic", { issue_type: "epic" }),
-    mkItem("feat", { issue_type: "feature" }),
-    mkItem("task", { issue_type: "task", priority: 0 }),
-    mkItem("child", { issue_type: "task", parent_id: "epic" }),
-    mkItem("done", { status: "closed" }),
-  ];
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const roots = ["epic", "feat", "task", "done"]; // "child" is under the epic, so it is never a top-level row
-  const ids = (f: ListFilters, hits: { has(id: string): boolean } | null = null, sticky?: ReadonlySet<string>) => [...matchingRoots(roots, byId, f, sticky, hits)];
-
-  it("shows the top-level rows, epics included, under the default filters (closed ones aside)", () => {
-    expect(ids(defaultFilters())).toEqual(["epic", "feat", "task"]);
-  });
-
-  it("an included type picks top-level rows of that type only, whatever sits below them", () => {
-    expect(ids({ ...defaultFilters(), type: ["task"] })).toEqual(["task"]);
-    expect(ids({ ...defaultFilters(), type: ["feature"] })).toEqual(["feat"]);
-  });
-
-  it("excluding the epic type leaves the top-level rows that are not epics", () => {
-    expect(ids({ ...defaultFilters(), notType: ["epic"] })).toEqual(["feat", "task"]);
-  });
-
-  it("never lets a matching child pull its parent in", () => {
-    expect(ids({ ...defaultFilters(), type: ["task"], priority: [2] })).toEqual([]);
-  });
-
-  it("ignores ids that are not in the list, and keeps a sticky closed row under Active", () => {
-    expect(matchingRoots(["gone", "task"], byId, defaultFilters(), undefined, null)).toEqual(new Set(["task"]));
-    expect(ids(defaultFilters(), null, new Set(["done"]))).toEqual(["epic", "feat", "task", "done"]);
-  });
-
-  it("with a search, also needs a hit", () => {
-    expect(ids(defaultFilters(), new Set(["feat", "child"]))).toEqual(["feat"]);
-    expect(ids(defaultFilters(), new Map<string, number>())).toEqual([]);
   });
 });
 

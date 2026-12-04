@@ -109,7 +109,7 @@ const placementKey = (id: string, h: PathHash, depth: number): string =>
   depth === 0 ? id : `${id}~${h.a.toString(36)}.${h.b.toString(36)}`;
 
 /** children[id] without the prototype chain (an id such as "constructor" is not a node). */
-function kidsOf(children: Record<string, TreeEdge[]>, id: string): readonly TreeEdge[] {
+export function kidsOf(children: Record<string, TreeEdge[]>, id: string): readonly TreeEdge[] {
   return Object.hasOwn(children, id) ? (children[id] ?? []) : [];
 }
 
@@ -123,8 +123,8 @@ function ownAttention(item: ListItem): Attention | null {
 
 /**
  * Per-node facts for the tree, computed lazily and memoised: how many rows a node's subtree
- * would render and the attention flag of its descendants. Every node of the placement counts: the
- * filters decide which roots show, never what sits under them. The DFS treats an id that is in
+ * would render and the attention flag of its descendants. Every node of the placement counts, except
+ * the ones `keep` hides (the rows below an open row that the State filter drops). The DFS treats an id that is in
  * progress as contributing nothing, so a cycle never counts twice. Cost O(V+E) per `children`.
  *
  * `descCount` and `attention` are approximate inside cycles: they are memoised per id on first
@@ -136,6 +136,7 @@ function ownAttention(item: ListItem): Attention | null {
 export function subtreeInfo(
   children: Record<string, TreeEdge[]>,
   byId: ReadonlyMap<string, ListItem>,
+  keep?: (id: string) => boolean,
 ): (id: string) => SubtreeInfo {
   // The DFS runs on an explicit stack: a chain thousands deep must not overflow
   // the JS call stack. A frame is one node being counted.
@@ -164,7 +165,7 @@ export function subtreeInfo(
       if (f.next < f.edges.length) {
         const e = f.edges[f.next++] as TreeEdge;
         const kid = byId.get(e.id);
-        if (!kid || f.seen.has(e.id) || active.has(e.id)) continue;
+        if (!kid || (keep && !keep(e.id)) || f.seen.has(e.id) || active.has(e.id)) continue;
         f.seen.add(e.id);
         const sub = memo.get(e.id);
         if (sub) {
@@ -196,18 +197,19 @@ export interface TreeOrder {
 }
 
 /**
- * Child lists sorted for one (placement, comparator). Lists are built on first use and cached, so
- * toggling a node does not re-sort anything.
+ * Child lists sorted for one (placement, comparator, keep). Lists are built on first use and cached, so
+ * toggling a node does not re-sort anything. `keep` drops the kids that are not shown.
  */
 export function makeTreeOrder(
   children: Record<string, TreeEdge[]>,
   byId: ReadonlyMap<string, ListItem>,
   compare: (a: ListItem, b: ListItem) => number,
+  keep?: (id: string) => boolean,
 ): TreeOrder {
   const cache = new Map<string, OrderedEdge[]>();
   const pick = (edges: readonly TreeEdge[], kind: EdgeKind): OrderedEdge[] =>
     edges
-      .filter((e) => edgeKindOf(e.kind) === kind && byId.has(e.id))
+      .filter((e) => edgeKindOf(e.kind) === kind && byId.has(e.id) && (!keep || keep(e.id)))
       .map((e) => byId.get(e.id) as ListItem)
       .sort(compare)
       .map((i) => ({ id: i.id, kind }));
@@ -255,7 +257,7 @@ export interface FlattenArgs {
  * Walks the server's tree placement into display rows. The server already puts
  * every issue (a blocked one under each of its blockers, else under its
  * parent; a handed-off source under its follow-up); the client only sorts and
- * walks. Only the given roots are filtered: everything under an open row shows. An id that is
+ * walks. The caller picks the roots and, through `order` and `info`, which kids show. An id that is
  * already on the path becomes a cycle row, so any graph terminates.
  */
 export function flattenTree(a: FlattenArgs): { rows: TreeRow[]; truncated: boolean } {
