@@ -35,7 +35,7 @@
   onclick={click}
 >
   {#if video}
-    <video src={stat.url} preload="metadata" muted {onerror}></video>
+    <video src={stat.url} preload="metadata" muted disablepictureinpicture controlslist="nopictureinpicture" {onerror}></video>
     <span class="play" aria-hidden="true">▶</span>
   {:else}
     <img src={stat.url} {alt} loading="lazy" decoding="async" {onerror} />

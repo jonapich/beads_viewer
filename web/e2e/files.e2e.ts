@@ -38,6 +38,12 @@ test.describe("files in bead text", () => {
     await expect(remoteChip).toHaveAttribute("target", "_blank");
     expect(remote).toEqual([]);
 
+    // A clip's thumbnail is a <video> too: Edge must not overlay its picture-in-picture button on it.
+    const clipThumb = page.locator("a.thumb video");
+    await expect(clipThumb).toHaveCount(1);
+    await expect(clipThumb).toHaveJSProperty("disablePictureInPicture", true);
+    await expect(clipThumb).toHaveAttribute("controlslist", "nopictureinpicture");
+
     // A plain click opens the lightbox on that image, with Prev/Next buttons and no other shortcuts.
     await first.click();
     const box = page.getByRole("dialog");
