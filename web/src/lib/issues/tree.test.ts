@@ -221,8 +221,8 @@ describe("handed-off sources under their follow-up", () => {
       ["epic1", "epic2"],
       { epic2: ["fu"], fu: [["src", "resolves"], "kid"] },
     );
-    // epic1 (closed) is hidden under Active, and its only child moved anyway; src is closed, so it needs State "all".
-    expect(shape(run(buildIndex(resp)).rows)).toEqual(["epic2", "fu", "kid"]);
+    // epic1 (closed) is hidden under Active, and its only child moved anyway; src is closed but its dispute is unresolved, so Active keeps it.
+    expect(shape(run(buildIndex(resp)).rows)).toEqual(["epic2", "fu", "src", "kid"]);
     const { rows } = run(buildIndex(resp), { filters: { ...defaultFilters(), state: "all" } });
     expect(shape(rows)).toEqual(["epic1", "epic2", "fu", "src", "kid"]);
     const src = rows[3] as Extract<TreeRow, { kind: "issue" }>;
@@ -230,11 +230,13 @@ describe("handed-off sources under their follow-up", () => {
     expect(rows[2]).toMatchObject({ hasKids: true });
   });
 
-  it("hides the source under its follow-up under Active (it is closed), and shows it under All or Closed", () => {
+  it("shows the unresolved source under its follow-up under Active, and hides it once approved", () => {
     const resp = mkResponse([mkItem("fu"), handed("src", "fu")], ["fu"], { fu: [["src", "resolves"]] });
     const { rows } = run(buildIndex(resp));
-    expect(shape(rows)).toEqual(["fu"]);
-    expect(rows[0]).toMatchObject({ hasKids: false, descCount: 0 });
+    expect(shape(rows)).toEqual(["fu", "src"]);
+    expect(rows[0]).toMatchObject({ hasKids: true, descCount: 1 });
+    const done = mkResponse([mkItem("fu"), handed("src", "fu", { signoff: "approved" })], ["fu"], { fu: [["src", "resolves"]] });
+    expect(shape(run(buildIndex(done)).rows)).toEqual(["fu"]);
     expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), state: "all" } }).rows)).toEqual(["fu", "src"]);
     // Closed: the open follow-up is the top-level row and fails, so the pair is hidden (the parent leads).
     expect(shape(run(buildIndex(resp), { filters: { ...defaultFilters(), state: "closed" } }).rows)).toEqual([]);

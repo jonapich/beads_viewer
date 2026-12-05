@@ -30,7 +30,7 @@ export class IssueListState {
   /** The drawer block to scroll to when it opens from a row chip ("Sign off", "Answer"). Not in the URL. */
   peekSection = $state<PeekSection | null>(null);
   expanded = $state.raw<Set<string>>(new Set());
-  /** Issues a write just changed: kept in "Active" until the filters or the query change (see stateMatches). */
+  /** Issues a write just changed: kept in "Active" and "Open" until the filters or the query change (see stateMatches). */
   sticky = $state.raw<ReadonlySet<string>>(new Set());
   /** Search hits in rank order (id -> position); null = no query. */
   rank = $state.raw<Map<string, number> | null>(null);

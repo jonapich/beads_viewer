@@ -116,7 +116,7 @@ describe("State below the top level", () => {
   });
 
   it("a closed bead awaiting sign-off is not active, as a root or as a child", () => {
-    for (const signoff of ["pending", "disputed"] as const) {
+    for (const signoff of ["pending"] as const) {
       const x = build(
         [mkItem("p"), mkItem("kid", { parent_id: "p", status: "closed", signoff }), mkItem("top", { status: "closed", signoff })],
         ["p", "top"],
@@ -126,6 +126,24 @@ describe("State below the top level", () => {
       expect(x.run(withState("closed")).ids).toEqual(["top"]);
       expect(x.run(withState("all")).ids).toEqual(["p", "kid", "top"]);
     }
+  });
+
+  it("a closed bead with an unresolved dispute stays active under its follow-up; once approved it drops out", () => {
+    for (const signoff of ["disputed", "handed_off"] as const) {
+      const x = build(
+        [mkItem("fu"), mkItem("shut", { status: "closed", signoff, signoff_resolved_by: "fu" })],
+        ["fu"],
+        { fu: [["shut", "resolves"]] },
+      );
+      expect(x.run(withState("active")).ids).toEqual(["fu", "shut"]);
+      expect(x.run(withState("open")).ids).toEqual(["fu"]);
+    }
+    const done = build(
+      [mkItem("fu"), mkItem("shut", { status: "closed", signoff: "approved", signoff_resolved_by: "fu" })],
+      ["fu"],
+      { fu: [["shut", "resolves"]] },
+    );
+    expect(done.run(withState("active")).ids).toEqual(["fu"]);
   });
 
   it("hasKids is false when every kid is hidden, and the (n) count and attention only see shown rows", () => {

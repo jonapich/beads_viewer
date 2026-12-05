@@ -3,7 +3,7 @@ import { defaultFilters, isDefaultFilters, isTriggered, passesFilters, stateMatc
 import { mkItem } from "./test-helpers";
 
 describe("State filter", () => {
-  it("Active is not closed, whatever a closed issue's sign-off says", () => {
+  it("Active is not closed, plus a closed issue whose dispute is unresolved", () => {
     expect(stateMatches(mkItem("a"), "active")).toBe(true);
     expect(stateMatches(mkItem("a", { status: "in_progress" }), "active")).toBe(true);
     expect(stateMatches(mkItem("a", { status: "closed" }), "active")).toBe(false);
@@ -11,14 +11,16 @@ describe("State filter", () => {
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "approved" }), "active")).toBe(false);
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "waived" }), "active")).toBe(false);
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "pending" }), "active")).toBe(false);
-    expect(stateMatches(mkItem("a", { status: "closed", signoff: "disputed" }), "active")).toBe(false);
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "disputed" }), "active")).toBe(true);
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "pending" }), "open")).toBe(false);
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "disputed" }), "open")).toBe(false);
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "pending" }), "closed")).toBe(true);
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "disputed" }), "all")).toBe(true);
   });
 
-  it("Active drops a closed issue whose dispute a follow-up has taken over (handed_off)", () => {
-    expect(stateMatches(mkItem("a", { status: "closed", signoff: "handed_off", signoff_resolved_by: "b" }), "active")).toBe(false);
+  it("Active keeps a closed issue whose dispute a follow-up has taken over (handed_off), until it is approved", () => {
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "handed_off", signoff_resolved_by: "b" }), "active")).toBe(true);
+    expect(stateMatches(mkItem("a", { status: "closed", signoff: "approved", signoff_resolved_by: "b" }), "active")).toBe(false);
     expect(stateMatches(mkItem("a", { status: "closed", signoff: "handed_off", signoff_resolved_by: "b" }), "closed")).toBe(true);
   });
 
@@ -101,12 +103,14 @@ describe("triggered", () => {
 
 describe("sticky rows", () => {
   const approved = mkItem("a", { status: "closed", signoff: "approved" });
-  it("keeps a just-written issue in Active, and only there", () => {
+  it("keeps a just-written issue in Active and Open, and in no other state", () => {
     const sticky = new Set(["a"]);
     expect(stateMatches(approved, "active")).toBe(false);
     expect(stateMatches(approved, "active", sticky)).toBe(true);
     expect(stateMatches(approved, "active", new Set(["other"]))).toBe(false);
-    expect(stateMatches(approved, "open", sticky)).toBe(false);
+    expect(stateMatches(approved, "open")).toBe(false);
+    expect(stateMatches(approved, "open", sticky)).toBe(true);
+    expect(stateMatches(approved, "open", new Set(["other"]))).toBe(false);
     expect(stateMatches(approved, "closed", sticky)).toBe(true);
   });
 

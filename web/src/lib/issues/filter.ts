@@ -1,6 +1,11 @@
 import type { ListItem } from "../api/types";
+import { isDisputed } from "./model";
 
-/** "Active" is the default: not closed (it differs from "Open" only by the sticky set). */
+/**
+ * "Open" is every bead that is not closed. "Active" is the default: Open, plus the closed beads
+ * whose sign-off dispute is unresolved (disputed, handed_off), so they show under their follow-up.
+ * Both also keep the sticky set.
+ */
 export type StateFilter = "active" | "open" | "ready" | "closed" | "all";
 
 export const STATE_FILTERS: readonly StateFilter[] = ["active", "open", "ready", "closed", "all"];
@@ -42,16 +47,17 @@ export function isStateFilter(v: unknown): v is StateFilter {
 }
 
 /**
- * `sticky`: ids that stay in "Active" although they no longer qualify (a quick action
+ * `sticky`: ids that stay in "Active" and "Open" although they no longer qualify (a quick action
  * just changed it), so the row does not vanish under the cursor. The list state
  * empties it whenever the filters or the query change.
  */
 export function stateMatches(item: ListItem, s: StateFilter, sticky?: ReadonlySet<string>): boolean {
   switch (s) {
     case "active":
-      return item.status !== "closed" || !!sticky?.has(item.id);
+      // A closed bead stays while its dispute is unresolved, so it shows under its follow-up.
+      return item.status !== "closed" || isDisputed(item) || !!sticky?.has(item.id);
     case "open":
-      return item.status !== "closed";
+      return item.status !== "closed" || !!sticky?.has(item.id);
     case "ready":
       return item.ready;
     case "closed":
