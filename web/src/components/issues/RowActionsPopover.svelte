@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
-  import type { ListItem } from "../../lib/api/types";
+  import { onMount, tick, untrack } from "svelte";
+  import type { DeferRequest, ListItem } from "../../lib/api/types";
+  import { deferEntry } from "../../lib/issues/deferred";
   import { actionState, ANSWER_ONLY_TITLE, SIGNOFF_ONLY_TITLE } from "../../lib/issues/writes";
+  import DeferForm from "../desk/DeferForm.svelte";
 
   interface Props {
     /** "prio": the priority pills only. "menu": the pills plus close-candidate, sign-off and answer. */
     kind: "prio" | "menu";
-    item: Pick<ListItem, "id" | "priority" | "status" | "labels" | "signoff">;
+    item: Pick<ListItem, "id" | "priority" | "status" | "labels" | "signoff" | "defer_until">;
     /** The pressed pill or "..." button, to open next to. */
     anchor: DOMRect;
     /** The tracker takes writes. The popover is only opened for writable trackers; this keeps its buttons honest. */
@@ -20,11 +22,22 @@
     ondispute: () => void;
     /** Opens the drawer at the answer form. */
     onanswer: () => void;
+    /**
+     * The snowflake entry after P4 is offered only where the host passes these (the Issues list and
+     * the issue page): `ondefer` gets what the Defer choice (until when, why) collected, `onundefer`
+     * brings a deferred bead back. `now` is the date of the page's last data refresh.
+     */
+    now?: number;
+    ondefer?: (req: DeferRequest) => void;
+    onundefer?: () => void;
   }
 
-  let { kind, item, anchor, writes, onclose, onpriority, oncandidate, onapprove, ondispute, onanswer }: Props = $props();
+  let { kind, item, anchor, writes, onclose, onpriority, oncandidate, onapprove, ondispute, onanswer, now = Date.now(), ondefer, onundefer }: Props = $props();
 
   const st = $derived(actionState(item, writes));
+  // "defer": opens the choice below the pills; "undefer": the bead is deferred, the entry brings it back.
+  const dEntry = $derived(ondefer && onundefer ? deferEntry(item, now, writes) : null);
+  let deferring = $state(false);
 
   let el = $state<HTMLElement>();
 
@@ -62,6 +75,7 @@
   $effect(() => {
     void item;
     void anchor;
+    void deferring;
     untrack(place);
   });
 
@@ -71,8 +85,8 @@
   // button that opened it, where the next Tab carries on through the list.
   function onKeyDown(e: KeyboardEvent): void {
     if (e.key !== "Tab" || !el) return;
-    const items = [...el.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const items = [...el.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)")];
+    const at = items.indexOf(document.activeElement as HTMLElement);
     if (items.length === 0 || (e.shiftKey ? at <= 0 : at === items.length - 1)) {
       e.preventDefault();
       onclose(true);
@@ -122,6 +136,24 @@
     if (p === item.priority) onclose(true);
     else onpriority(p);
   }
+
+  async function openDeferForm(): Promise<void> {
+    deferring = true;
+    await tick();
+    el?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus({ preventScroll: true });
+  }
+
+  async function closeDeferForm(): Promise<void> {
+    deferring = false;
+    await tick();
+    el?.querySelector<HTMLButtonElement>(".rp.df")?.focus({ preventScroll: true });
+  }
+
+  function pickDefer(): void {
+    if (dEntry === "undefer") onundefer?.();
+    else if (deferring) void closeDeferForm();
+    else void openDeferForm();
+  }
 </script>
 
 <div class="pop" id="row-actions-pop" role="dialog" aria-label="Actions for {item.id}" tabindex="-1" onkeydown={onKeyDown} onfocusout={onFocusOut} bind:this={el}>
@@ -140,7 +172,23 @@
         onclick={() => pick(p)}>P{p}</button
       >
     {/each}
+    {#if dEntry}
+      <button
+        type="button"
+        class="rp df"
+        class:on={dEntry === "undefer" || deferring}
+        aria-label={dEntry === "undefer" ? "Undefer" : "Defer"}
+        aria-expanded={dEntry === "defer" ? deferring : undefined}
+        title={dEntry === "undefer" ? "Undefer: bring it back" : "Defer: put it off"}
+        onclick={pickDefer}>❄</button
+      >
+    {/if}
   </div>
+  {#if dEntry === "defer" && deferring && ondefer}
+    <div class="dfwrap">
+      <DeferForm {now} busy={false} onsubmit={ondefer} oncancel={() => void closeDeferForm()} />
+    </div>
+  {/if}
   {/if}
   {#if kind === "menu" && writes}
     <hr />
@@ -244,6 +292,16 @@
   }
   .rp:hover:not(:disabled) {
     border-color: var(--border-strong);
+  }
+  .rp.df {
+    color: var(--status-deferred);
+  }
+  .rp.df.on {
+    border-color: var(--status-deferred);
+  }
+  .dfwrap {
+    width: 300px;
+    padding: 0 8px;
   }
   .rp.cur {
     outline: 2px solid var(--accent);

@@ -450,6 +450,19 @@
         void closePop(false);
         void openAt(id, "answer");
       }}
+      {now}
+      ondefer={(req) => {
+        const id = popItem.id;
+        const from = pop;
+        void closePop(true);
+        void refocus(actions.defer(id, req), from);
+      }}
+      onundefer={() => {
+        const id = popItem.id;
+        const from = pop;
+        void closePop(true);
+        void refocus(actions.undefer(id), from);
+      }}
     />
     {/key}
   {/if}

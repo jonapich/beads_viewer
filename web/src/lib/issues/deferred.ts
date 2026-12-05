@@ -32,6 +32,15 @@ export function deferPillOf(item: Pick<ListItem, "status" | "defer_until">, now:
 }
 
 /**
+ * What the snowflake entry of the priority popover offers: "defer" (open the Defer choice), "undefer"
+ * (the bead is deferred: bring it back), or null (a closed bead, or a tracker that takes no writes).
+ */
+export function deferEntry(item: Pick<ListItem, "status" | "defer_until">, now: number, writes: boolean): "defer" | "undefer" | null {
+  if (!writes || item.status === "closed") return null;
+  return deferPillOf(item, now) === null ? "defer" : "undefer";
+}
+
+/**
  * What the info tag of a row shows for a deferred bead: the date it comes back ("Dec 6"), "" when it has
  * none ahead (deferred until undeferred), null when the bead is not deferred.
  */

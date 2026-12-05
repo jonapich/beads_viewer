@@ -332,6 +332,19 @@
         onapprove={() => {}}
         ondispute={() => {}}
         onanswer={() => {}}
+        {now}
+        ondefer={(req) => {
+          const issue = detail.id;
+          const from = pop;
+          void closePop(true);
+          void refocus(actions.defer(issue, req), from);
+        }}
+        onundefer={() => {
+          const issue = detail.id;
+          const from = pop;
+          void closePop(true);
+          void refocus(actions.undefer(issue), from);
+        }}
       />
     {/key}
   {/if}

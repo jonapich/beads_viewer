@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_DEFER_REASON, deferDate, deferNotice, deferPillOf, deferPillText, deferReasonOf, deferRequest, localDay } from "./deferred";
+import { MAX_DEFER_REASON, deferDate, deferEntry, deferNotice, deferPillOf, deferPillText, deferReasonOf, deferRequest, localDay } from "./deferred";
 
 // Midday instants, so the local day is the same in every time zone that matters.
 const now = Date.parse("2026-11-29T12:00:00Z");
@@ -83,5 +83,25 @@ describe("the Defer form's request", () => {
   it("formats the local day for the date picker", () => {
     expect(localDay(now)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(localDay(now, 1) > localDay(now)).toBe(true);
+  });
+});
+
+describe("the priority popover's snowflake entry", () => {
+  it("offers Defer on an open bead and Undefer on a deferred one", () => {
+    expect(deferEntry({ status: "open" }, now, true)).toBe("defer");
+    expect(deferEntry({ status: "in_progress" }, now, true)).toBe("defer");
+    expect(deferEntry({ status: "deferred" }, now, true)).toBe("undefer");
+    expect(deferEntry({ status: "open", defer_until: week }, now, true)).toBe("undefer");
+  });
+
+  it("treats a date that has passed as not deferred", () => {
+    expect(deferEntry({ status: "open", defer_until: past }, now, true)).toBe("defer");
+  });
+
+  it("offers nothing on a closed bead or a read-only tracker", () => {
+    expect(deferEntry({ status: "closed" }, now, true)).toBeNull();
+    expect(deferEntry({ status: "closed", defer_until: week }, now, true)).toBeNull();
+    expect(deferEntry({ status: "open" }, now, false)).toBeNull();
+    expect(deferEntry({ status: "deferred" }, now, false)).toBeNull();
   });
 });

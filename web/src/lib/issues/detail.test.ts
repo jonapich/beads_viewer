@@ -319,6 +319,11 @@ describe("write gates for the page", () => {
     expect(actionTarget(detail({ signoff: undefined })).signoff).toBeUndefined();
   });
 
+  it("actionTarget carries the date a bead is deferred until, for the popover's Defer entry", () => {
+    expect(actionTarget(detail({ defer_until: "2026-12-06T12:00:00Z" })).defer_until).toBe("2026-12-06T12:00:00Z");
+    expect("defer_until" in actionTarget(detail())).toBe(false);
+  });
+
   it("feeds the same gates as a list row", () => {
     const t = actionTarget(detail());
     expect(awaitsSignoff(t)).toBe(true);

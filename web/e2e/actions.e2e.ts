@@ -20,6 +20,53 @@ test("priority quick action: the pill picks P0 and bd has it", async ({ page, rw
   expect(tracker.show(bug).priority).toBe(0);
 });
 
+test("defer quick action: the snowflake after P4 opens the Defer choice, defers the bead, and Undefer brings it back", async ({ page, rw, tracker }) => {
+  test.setTimeout(90_000);
+  // Shares the bug with the priority test above; this one puts it back (undefer) before it ends.
+  const { bug: id } = tracker.ids;
+  await page.goto(rw.base + "/issues");
+  await expect(row(page, id)).toBeVisible();
+  expect(tracker.show(id).status).toBe("open");
+
+  // The snowflake is the last entry of the priority picker, after P0..P4.
+  await row(page, id).locator('[data-pop-anchor="prio"]').click();
+  const pop = page.getByRole("dialog", { name: `Actions for ${id}` });
+  await expect(pop.locator(".pills button")).toHaveText(["P0", "P1", "P2", "P3", "P4", "❄"]);
+  await pop.getByRole("button", { name: "Defer", exact: true }).click();
+
+  // The existing Defer choice (until when, why) opens in the popover.
+  const form = pop.getByRole("form", { name: "Defer" });
+  await expect(form.getByRole("radio", { name: "Until I undefer" })).toBeChecked();
+  await form.getByRole("radio", { name: "One week" }).check();
+  await form.getByLabel("Reason (optional)").fill("e2e defer");
+  const post = writeResponse(page, "POST", id, "/defer");
+  await form.getByRole("button", { name: "Defer", exact: true }).click();
+  expect((await post).status()).toBe(200);
+  await expect(pop).toHaveCount(0);
+  await expect(row(page, id).locator("[data-deferred]")).toBeVisible();
+  expect(tracker.show(id).status).toBe("deferred");
+
+  // A deferred bead's entry reads Undefer and acts at once.
+  await row(page, id).locator('[data-pop-anchor="prio"]').click();
+  const undo = writeResponse(page, "POST", id, "/undefer");
+  await pop.getByRole("button", { name: "Undefer", exact: true }).click();
+  expect((await undo).status()).toBe(200);
+  await expect(row(page, id).locator("[data-deferred]")).toHaveCount(0);
+  expect(tracker.show(id).status).toBe("open");
+});
+
+test("defer quick action: the issue page's priority picker has it too, and a closed bead has none", async ({ page, rw, tracker }) => {
+  const { bug, oldtask } = tracker.ids;
+  await page.goto(`${rw.base}/issues/${bug}`);
+  await page.locator('[data-pop-anchor="prio"]').click();
+  await expect(page.getByRole("dialog", { name: `Actions for ${bug}` }).getByRole("button", { name: "Defer", exact: true })).toBeVisible();
+
+  await page.goto(`${rw.base}/issues/${oldtask}`);
+  await page.locator('[data-pop-anchor="prio"]').click();
+  const pop = page.getByRole("dialog", { name: `Actions for ${oldtask}` });
+  await expect(pop.getByRole("button", { name: "Priority P0" })).toBeVisible();
+  await expect(pop.getByRole("button", { name: /^(Defer|Undefer)$/ })).toHaveCount(0);
+});
 test("sign-off approve: the card goes away and the needs-signoff label is removed", async ({ page, rw, tracker }) => {
   const { signoff } = tracker.ids;
   await page.goto(`${rw.base}/issues/${signoff}`);

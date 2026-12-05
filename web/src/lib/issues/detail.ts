@@ -285,8 +285,8 @@ export function relationshipCount(
  * The slice of the issue the shared write gates (actionState, awaitsSignoff, canAnswer) and the
  * priority popover read, the same shape a list row has, so the drawer and the page cannot drift.
  */
-export function actionTarget(d: IssueDetail): Pick<ListItem, "id" | "priority" | "status" | "labels" | "signoff"> {
-  return { id: d.id, priority: d.priority, status: d.status, labels: d.labels, signoff: d.signoff?.state };
+export function actionTarget(d: IssueDetail): Pick<ListItem, "id" | "priority" | "status" | "labels" | "signoff" | "defer_until"> {
+  return { id: d.id, priority: d.priority, status: d.status, labels: d.labels, signoff: d.signoff?.state, ...(d.defer_until ? { defer_until: d.defer_until } : {}) };
 }
 
 /** Writes need a writable tracker and an issue whose own route is writable (the detail says why not). */
