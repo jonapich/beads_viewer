@@ -184,8 +184,11 @@ func TestInsightsLimitAndShape(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !full.Phase2Ready || full.Phase2Skipped {
 		t.Fatalf("default: %d %+v", res.StatusCode, full)
 	}
-	if len(full.Authorities) != len(goldenIssues()) || full.OrphanCount != len(full.Orphans) {
-		t.Fatalf("default limit 25 keeps all 12 rows: %d authorities, %d/%d orphans", len(full.Authorities), len(full.Orphans), full.OrphanCount)
+	// Insights rank the open issues only (beads-nud): the closed fixture issues
+	// are not rows.
+	openRows := len(analysis.OpenIssues(goldenIssues()))
+	if len(full.Authorities) != openRows || full.OrphanCount != len(full.Orphans) {
+		t.Fatalf("default limit 25 keeps all %d open rows: %d authorities, %d/%d orphans", openRows, len(full.Authorities), len(full.Orphans), full.OrphanCount)
 	}
 	if full.Authorities[0].Title == "" || full.CycleCount != 1 || len(full.Cycles) != 1 {
 		t.Fatalf("titles and cycles: %+v", full)

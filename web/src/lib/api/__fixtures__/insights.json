@@ -6,21 +6,21 @@
     {
       "id": "fx-a",
       "title": "Cart model",
-      "value": 0.5773502289530971
-    },
-    {
-      "id": "fx-done",
-      "title": "Ship the cart",
-      "value": 0.5773502289530971
+      "value": 0.7071064440120006
     },
     {
       "id": "fx-x",
       "title": "Upgrade gateway SDK",
-      "value": 0.5773502289530971
+      "value": 0.7071064440120006
+    },
+    {
+      "id": "fx-cy1",
+      "title": "Cycle one",
+      "value": 0.0006905336367304694
     }
   ],
   "bottlenecks": [],
-  "cluster_density": 0.03787878787878788,
+  "cluster_density": 0.03636363636363636,
   "cores": [
     {
       "id": "fx-a",
@@ -50,17 +50,17 @@
     {
       "id": "fx-b",
       "title": "Payment form",
-      "value": 0.9999999767694276
+      "value": 0.9999997615815062
     },
     {
       "id": "fx-cy1",
       "title": "Cycle one",
-      "value": 0.0001524157867351665
+      "value": 0.0004882811335847198
     },
     {
       "id": "fx-cy2",
       "title": "Cycle two",
-      "value": 0.0001524157867351665
+      "value": 0.0004882811335847198
     }
   ],
   "influencers": [
@@ -81,7 +81,7 @@
     }
   ],
   "keystones": [],
-  "orphan_count": 9,
+  "orphan_count": 8,
   "orphans": [
     "fx-a",
     "fx-c",

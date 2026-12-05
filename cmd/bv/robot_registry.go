@@ -2863,6 +2863,13 @@ func buildRobotInsightsPayload(ctx RobotContext, includeInactive, forceFull bool
 		insightLimit = maxResults
 	}
 	insights := analyzer.GenerateScopedInsights(&stats, insightLimit, includeInactive)
+	// Insights rank the open issues only: the metrics below come from the graph
+	// without closed/tombstoned issues, not from the full graph.
+	openStats := analyzer.OpenGraphStats(&stats)
+	closedExcluded := 0
+	if openStats != &stats {
+		closedExcluded = analyzer.ClosedCount()
+	}
 
 	if velocity := analysis.ComputeProjectVelocity(ctx.VelocityIssues(), now, 8); velocity != nil {
 		snapshot := &analysis.VelocitySnapshot{
@@ -3000,7 +3007,7 @@ func buildRobotInsightsPayload(ctx RobotContext, includeInactive, forceFull bool
 			}
 			return scoped
 		}
-		scopedNodes, scopedEdges, scopedDensity := scopedGraphTotalsForCLI(graphIssues, &stats, ctx.CandidateIDs)
+		scopedNodes, scopedEdges, scopedDensity := scopedGraphTotalsForCLI(analysis.OpenIssues(graphIssues), openStats, ctx.CandidateIDs)
 		insights.Stats = &analysis.GraphStats{
 			OutDegree:        filterCandidateIntMap(insights.Stats.OutDegree),
 			InDegree:         filterCandidateIntMap(insights.Stats.InDegree),
@@ -3023,15 +3030,15 @@ func buildRobotInsightsPayload(ctx RobotContext, includeInactive, forceFull bool
 		Slack             map[string]float64 `json:"slack"`
 		Articulation      []string           `json:"articulation_points"`
 	}{
-		PageRank:          limitMaps(filterFloatMap(stats.PageRank()), mapLimit),
-		Betweenness:       limitMaps(filterFloatMap(stats.Betweenness()), mapLimit),
-		Eigenvector:       limitMaps(filterFloatMap(stats.Eigenvector()), mapLimit),
-		Hubs:              limitMaps(filterFloatMap(stats.Hubs()), mapLimit),
-		Authorities:       limitMaps(filterFloatMap(stats.Authorities()), mapLimit),
-		CriticalPathScore: limitMaps(filterFloatMap(stats.CriticalPathScore()), mapLimit),
-		CoreNumber:        limitMapInt(filterIntMap(stats.CoreNumber()), mapLimit),
-		Slack:             limitMaps(filterFloatMap(stats.Slack()), mapLimit),
-		Articulation:      limitSlice(filterStringSlice(stats.ArticulationPoints()), mapLimit),
+		PageRank:          limitMaps(filterFloatMap(openStats.PageRank()), mapLimit),
+		Betweenness:       limitMaps(filterFloatMap(openStats.Betweenness()), mapLimit),
+		Eigenvector:       limitMaps(filterFloatMap(openStats.Eigenvector()), mapLimit),
+		Hubs:              limitMaps(filterFloatMap(openStats.Hubs()), mapLimit),
+		Authorities:       limitMaps(filterFloatMap(openStats.Authorities()), mapLimit),
+		CriticalPathScore: limitMaps(filterFloatMap(openStats.CriticalPathScore()), mapLimit),
+		CoreNumber:        limitMapInt(filterIntMap(openStats.CoreNumber()), mapLimit),
+		Slack:             limitMaps(filterFloatMap(openStats.Slack()), mapLimit),
+		Articulation:      limitSlice(filterStringSlice(openStats.ArticulationPoints()), mapLimit),
 	}
 
 	whatIfLimit := 10
@@ -3043,8 +3050,11 @@ func buildRobotInsightsPayload(ctx RobotContext, includeInactive, forceFull bool
 		RobotEnvelope
 		AnalysisConfig analysis.AnalysisConfig `json:"analysis_config"`
 		Status         analysis.MetricStatus   `json:"status"`
-		LabelScope     string                  `json:"label_scope,omitempty"`
-		LabelContext   *analysis.LabelHealth   `json:"label_context,omitempty"`
+		// ClosedExcluded counts the closed/tombstoned issues left out of the
+		// graph the metrics were computed on (insights rank open issues only).
+		ClosedExcluded int                   `json:"closed_excluded"`
+		LabelScope     string                `json:"label_scope,omitempty"`
+		LabelContext   *analysis.LabelHealth `json:"label_context,omitempty"`
 		analysis.Insights
 		FullStats        interface{}                `json:"full_stats"`
 		TopWhatIfs       []analysis.WhatIfEntry     `json:"top_what_ifs,omitempty"`
@@ -3052,8 +3062,9 @@ func buildRobotInsightsPayload(ctx RobotContext, includeInactive, forceFull bool
 		UsageHints       []string                   `json:"usage_hints"`
 	}{
 		RobotEnvelope:    ctx.Envelope(),
-		AnalysisConfig:   stats.Config,
-		Status:           stabilizeRobotMetricStatusForPinnedClock(stats.Status()),
+		AnalysisConfig:   openStats.Config,
+		Status:           stabilizeRobotMetricStatusForPinnedClock(openStats.Status()),
+		ClosedExcluded:   closedExcluded,
 		LabelScope:       ctx.LabelScope,
 		LabelContext:     ctx.LabelContext,
 		Insights:         insights,

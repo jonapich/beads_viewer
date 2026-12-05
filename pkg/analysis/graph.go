@@ -110,6 +110,33 @@ type GraphStats struct {
 	activeBetweenness  map[string]float64
 	activeCoreNumber   map[string]int
 	activeArticulation []string
+
+	// owner is the analyzer that produced these stats. It lets GenerateInsights
+	// rank the open-issue graph without every caller threading the analyzer
+	// through (see Analyzer.OpenGraphStats). Nil for synthetic stats.
+	owner *Analyzer
+}
+
+// attachOwner records the producing analyzer when none is set yet.
+func (s *GraphStats) attachOwner(a *Analyzer) {
+	if s == nil || a == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.owner == nil {
+		s.owner = a
+	}
+	s.mu.Unlock()
+}
+
+// producer returns the analyzer that produced these stats, or nil.
+func (s *GraphStats) producer() *Analyzer {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.owner
 }
 
 // metricStatus captures per-metric computation outcome for transparency.
@@ -1431,6 +1458,11 @@ type Analyzer struct {
 	activeIDs     []string
 	hasClosed     bool
 	sortedIDs     []string
+
+	// openStatsMu guards openStats: memoized open-issue-only graph stats keyed
+	// by the full-graph config hash (see OpenGraphStats).
+	openStatsMu sync.Mutex
+	openStats   map[string]*GraphStats
 }
 
 // SetReadinessScope separates dependency authority and candidate eligibility
@@ -2321,6 +2353,7 @@ func (a *Analyzer) AnalyzeAsyncWithConfig(ctx context.Context, config AnalysisCo
 					if _, hasClosed, _ := a.ensureActiveSet(); hasClosed {
 						a.activeSubgraphMetrics(cached)
 					}
+					cached.attachOwner(a)
 					metrics.GraphCache.Hit()
 					return cached
 				}
@@ -2336,6 +2369,7 @@ func (a *Analyzer) AnalyzeAsyncWithConfig(ctx context.Context, config AnalysisCo
 			}
 			incCacheKey += "|" + configHash
 			if cached, ok := getIncrementalGraphStatsCache(incCacheKey); ok {
+				cached.attachOwner(a)
 				return cached
 			}
 		}
@@ -2347,6 +2381,7 @@ func (a *Analyzer) AnalyzeAsyncWithConfig(ctx context.Context, config AnalysisCo
 		NodeCount:         nodeCount,
 		EdgeCount:         edgeCount,
 		Config:            config,
+		owner:             a,
 		phase2Done:        make(chan struct{}),
 		pageRank:          make(map[string]float64),
 		betweenness:       make(map[string]float64),
@@ -2444,6 +2479,7 @@ func (a *Analyzer) Analyze() GraphStats {
 		cycles:            stats.cycles,
 		phase2Ready:       true,
 		status:            stats.status,
+		owner:             stats.producer(),
 	}
 }
 
@@ -2479,6 +2515,7 @@ func (a *Analyzer) AnalyzeWithConfig(config AnalysisConfig) GraphStats {
 		cycles:            stats.cycles,
 		phase2Ready:       true,
 		status:            stats.status,
+		owner:             stats.producer(),
 	}
 }
 
@@ -3153,6 +3190,12 @@ func (a *Analyzer) computePhase2(ctx context.Context, stats *GraphStats, config 
 	computeStart := time.Now()
 	a.computePhase2WithProfile(ctx, stats, config, dummyProfile)
 	computeDuration := time.Since(computeStart)
+
+	// Prime the open-issue graph that insights rank (see OpenGraphStats) so the
+	// UI never computes it on its own goroutine after Phase 2 is announced.
+	if ctx.Err() == nil {
+		a.OpenGraphStats(stats)
+	}
 
 	if incrementalCacheKey != "" {
 		putIncrementalGraphStatsCache(incrementalCacheKey, stats)

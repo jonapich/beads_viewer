@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Dicklesworthstone/beads_viewer/pkg/model"
@@ -470,16 +471,94 @@ func TestGenerateScopedInsights_ExcludesClosedTopologyByDefault(t *testing.T) {
 		}
 	}
 
+	// Closed issues never come back into insights: there is no toggle for
+	// historical analysis (beads-nud), includeInactive included.
 	withInactive := an.GenerateScopedInsights(&stats, 10, true)
-	foundClosedOrphan := false
 	for _, id := range withInactive.Orphans {
 		if id == "CLOSED-ORPHAN" {
-			foundClosedOrphan = true
-			break
+			t.Fatalf("scoped insights (includeInactive=true) leaked closed orphan %s", id)
 		}
 	}
-	if !foundClosedOrphan {
-		t.Fatalf("expected CLOSED-ORPHAN when includeInactive=true, got %v", withInactive.Orphans)
+}
+
+// A closed hub that every open issue passes through is the top bottleneck of the
+// full graph, but it is finished work: insights must rank the open graph only,
+// and drop the hub's edges with it (beads-nud).
+func TestInsights_ClosedHubIsNotABottleneck(t *testing.T) {
+	// Full graph: A -> HUB -> B (HUB is the only path between A and B), plus an
+	// open chain X -> Y -> Z where Y is the open bottleneck.
+	issues := []model.Issue{
+		{ID: "B", Status: model.StatusOpen},
+		{ID: "HUB", Status: model.StatusClosed, Dependencies: []*model.Dependency{
+			{DependsOnID: "B", Type: model.DepBlocks},
+		}},
+		{ID: "A", Status: model.StatusOpen, Dependencies: []*model.Dependency{
+			{DependsOnID: "HUB", Type: model.DepBlocks},
+		}},
+		{ID: "Z", Status: model.StatusOpen},
+		{ID: "Y", Status: model.StatusOpen, Dependencies: []*model.Dependency{
+			{DependsOnID: "Z", Type: model.DepBlocks},
+		}},
+		{ID: "X", Status: model.StatusOpen, Dependencies: []*model.Dependency{
+			{DependsOnID: "Y", Type: model.DepBlocks},
+		}},
+		{ID: "T", Status: model.StatusTombstone, Dependencies: []*model.Dependency{
+			{DependsOnID: "Y", Type: model.DepBlocks},
+		}},
+	}
+
+	an := NewAnalyzer(issues)
+	stats := an.AnalyzeAsync(context.Background())
+	stats.WaitForPhase2()
+
+	// Sanity: on the full graph the closed hub IS a bottleneck.
+	if bw := stats.Betweenness()["HUB"]; bw <= 0 {
+		t.Fatalf("fixture invalid: closed HUB has betweenness %v on the full graph", bw)
+	}
+
+	check := func(name string, ins Insights) {
+		t.Helper()
+		lists := map[string][]InsightItem{
+			"Bottlenecks": ins.Bottlenecks, "Keystones": ins.Keystones, "Influencers": ins.Influencers,
+			"Hubs": ins.Hubs, "Authorities": ins.Authorities, "Cores": ins.Cores, "Slack": ins.Slack,
+		}
+		for list, items := range lists {
+			for _, item := range items {
+				if item.ID == "HUB" || item.ID == "T" {
+					t.Errorf("%s: closed issue %s ranked in %s", name, item.ID, list)
+				}
+			}
+		}
+		for _, id := range append(append([]string{}, ins.Articulation...), ins.Orphans...) {
+			if id == "HUB" || id == "T" {
+				t.Errorf("%s: closed issue %s listed as articulation/orphan", name, id)
+			}
+		}
+		if len(ins.Bottlenecks) == 0 || ins.Bottlenecks[0].ID != "Y" {
+			t.Errorf("%s: want open Y as top bottleneck, got %+v", name, ins.Bottlenecks)
+		}
+		if ins.Stats == nil || ins.Stats.NodeCount != 5 {
+			t.Errorf("%s: want insights stats over the 5 open issues, got %+v", name, ins.Stats)
+		}
+		if ins.Stats != nil && ins.Stats.EdgeCount != 2 {
+			t.Errorf("%s: want 2 open edges (edges touching closed nodes dropped), got %d", name, ins.Stats.EdgeCount)
+		}
+	}
+	check("GraphStats.GenerateInsights", stats.GenerateInsights(10))
+	check("Analyzer.GenerateScopedInsights", an.GenerateScopedInsights(stats, 10, false))
+
+	// The open graph also drives the metrics themselves: with HUB gone, A no
+	// longer depends on anything, so it is an orphan rather than a node whose
+	// rank leans on finished work.
+	open := an.OpenGraphStats(stats)
+	if open == stats {
+		t.Fatal("OpenGraphStats returned the full-graph stats for a graph with closed issues")
+	}
+	if _, ok := open.PageRank()["HUB"]; ok {
+		t.Error("closed HUB still has a PageRank in the open graph")
+	}
+	if open.OutDegree["A"] != 0 {
+		t.Errorf("A kept an edge to the closed HUB: out-degree %d", open.OutDegree["A"])
 	}
 }
 

@@ -40,8 +40,20 @@ type VelocitySnapshot struct {
 	WeekStarts []time.Time `json:"week_starts,omitempty"`
 }
 
-// GenerateInsights translates raw stats into actionable data
+// GenerateInsights translates raw stats into actionable data. When the stats
+// come from an analyzer whose graph holds closed or tombstoned issues, the
+// insights are ranked over the open issues only (see Analyzer.OpenGraphStats),
+// and Insights.Stats is that open-issue graph's stats.
 func (s *GraphStats) GenerateInsights(limit int) Insights {
+	if owner := s.producer(); owner != nil {
+		if open := owner.OpenGraphStats(s); open != nil && open != s {
+			return open.generateInsights(limit)
+		}
+	}
+	return s.generateInsights(limit)
+}
+
+func (s *GraphStats) generateInsights(limit int) Insights {
 	// Get thread-safe copies of all Phase 2 data
 	pageRank := s.PageRank()
 	betweenness := s.Betweenness()
@@ -103,12 +115,16 @@ func (s *GraphStats) GenerateInsights(limit int) Insights {
 }
 
 // GenerateScopedInsights translates graph statistics into actionable insights
-// scoped to the analyzer's candidate set. When includeInactive is false,
-// operational bottleneck lists (Bottlenecks, Articulation, Keystones, Slack,
-// Orphans) exclude closed/tombstoned historical beads so long-resolved root
-// epics do not crowd out live bottlenecks. When includeInactive is true, all
-// candidate issues (including closed historical topology) remain eligible.
+// scoped to the analyzer's candidate set. Insights always rank the open issues
+// only: closed and tombstoned issues are dropped from the graph (with every edge
+// touching them) before the metrics are computed (see OpenGraphStats), so
+// bottlenecks, keystones, influencers, hubs, authorities, cores, articulation
+// points, slack, orphans and cycles point at work still to do.
+//
+// includeInactive is kept for call-site compatibility and no longer brings
+// closed issues back: historical analysis is not offered.
 func (a *Analyzer) GenerateScopedInsights(s *GraphStats, limit int, includeInactive bool) Insights {
+	_ = includeInactive
 	if s == nil {
 		analyzed := a.Analyze()
 		s = &analyzed
@@ -117,18 +133,16 @@ func (a *Analyzer) GenerateScopedInsights(s *GraphStats, limit int, includeInact
 		return s.GenerateInsights(limit)
 	}
 
+	// open holds the metrics of the open-issue graph; it is s itself when the
+	// graph has no closed issue or the stats are not complete yet.
+	open := a.OpenGraphStats(s)
+
 	eligible := func(id string) bool {
 		if !a.IsCandidate(id) {
 			return false
 		}
-		if includeInactive {
-			return true
-		}
 		issue, exists := a.issueMap[id]
 		return exists && !isClosedLikeStatus(issue.Status)
-	}
-	candidateOnly := func(id string) bool {
-		return a.IsCandidate(id)
 	}
 	filterFloatMap := func(in map[string]float64, keep func(string) bool) map[string]float64 {
 		out := make(map[string]float64, len(in))
@@ -161,41 +175,40 @@ func (a *Analyzer) GenerateScopedInsights(s *GraphStats, limit int, includeInact
 	var betweenness map[string]float64
 	var coreNum map[string]int
 	var artPts []string
-	if includeInactive {
-		betweenness = filterFloatMap(s.Betweenness(), candidateOnly)
-		coreNum = filterIntMap(s.CoreNumber(), candidateOnly)
-		artPts = filterStrings(s.ArticulationPoints(), candidateOnly)
+	if open != s {
+		betweenness = open.Betweenness()
+		coreNum = open.CoreNumber()
+		artPts = open.ArticulationPoints()
 	} else {
-		activeBW, activeCore, activeArt := a.activeSubgraphMetrics(s)
-		betweenness = filterFloatMap(activeBW, eligible)
-		coreNum = filterIntMap(activeCore, eligible)
-		artPts = filterStrings(activeArt, eligible)
+		// Nothing to leave out, or the open graph is not available: fall back
+		// to the active-subgraph metrics (identical to the full ones when no
+		// issue is closed).
+		betweenness, coreNum, artPts = a.activeSubgraphMetrics(s)
 	}
-	criticalPath := filterFloatMap(s.CriticalPathScore(), eligible)
-	slack := filterFloatMap(s.Slack(), eligible)
-	orphans := filterStrings(findOrphans(s.OutDegree), eligible)
+	betweenness = filterFloatMap(betweenness, eligible)
+	coreNum = filterIntMap(coreNum, eligible)
+	artPts = filterStrings(artPts, eligible)
 
-	eigenvector := filterFloatMap(s.Eigenvector(), eligible)
-	hubs := filterFloatMap(s.Hubs(), eligible)
-	authorities := filterFloatMap(s.Authorities(), eligible)
-	if includeInactive {
-		eigenvector = filterFloatMap(s.Eigenvector(), candidateOnly)
-		hubs = filterFloatMap(s.Hubs(), candidateOnly)
-		authorities = filterFloatMap(s.Authorities(), candidateOnly)
-	}
+	criticalPath := filterFloatMap(open.CriticalPathScore(), eligible)
+	slack := filterFloatMap(open.Slack(), eligible)
+	orphans := filterStrings(findOrphans(open.OutDegree), eligible)
 
-	cycles := filterCyclesForCandidateScope(s.Cycles(), a)
+	eigenvector := filterFloatMap(open.Eigenvector(), eligible)
+	hubs := filterFloatMap(open.Hubs(), eligible)
+	authorities := filterFloatMap(open.Authorities(), eligible)
+
+	cycles := filterCyclesForCandidateScope(open.Cycles(), a)
 	if cycles == nil {
 		cycles = make([][]string, 0)
 	}
 
 	if limit <= 0 {
-		limit = s.NodeCount
+		limit = open.NodeCount
 	}
 
-	clusterDensity := s.Density
+	clusterDensity := open.Density
 	if a.HasScope() {
-		_, _, clusterDensity = a.ScopedGraphTotals(s)
+		_, _, clusterDensity = a.ScopedGraphTotals(open)
 	}
 
 	return Insights{
@@ -210,10 +223,9 @@ func (a *Analyzer) GenerateScopedInsights(s *GraphStats, limit int, includeInact
 		Orphans:        limitStrings(orphans, limit),
 		Cycles:         cycles,
 		ClusterDensity: clusterDensity,
-		Stats:          s,
+		Stats:          open,
 	}
 }
-
 func findOrphans(outDegree map[string]int) []string {
 	ids := make([]string, 0)
 	for id, deg := range outDegree {

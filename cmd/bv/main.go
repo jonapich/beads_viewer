@@ -9968,6 +9968,7 @@ func generateRobotSchemas() RobotSchemas {
 				"version":           map[string]interface{}{"type": "string"},
 				"analysis_config":   map[string]interface{}{"type": "object"},
 				"status":            map[string]interface{}{"type": "object"},
+				"closed_excluded":   map[string]interface{}{"type": "integer"},
 				"label_scope":       map[string]interface{}{"type": "string"},
 				"label_context":     map[string]interface{}{"type": "object"},
 				"full_stats":        map[string]interface{}{"type": "object"},
