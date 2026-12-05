@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, getHealth, getJSON, getJSONIfChanged, getInsights, getInsightsIfChanged, getIssue, getIssueIfChanged, getIssues, getIssuesIfChanged, getMeta, getMetaIfChanged, getSignoff, getTriage, getTriageIfChanged, patchIssue, postAnswer, postDefer, postSignoff, postUndefer, putPriority, search, sendJSON, setCloseCandidate } from "./client";
+import { ApiError, getHealth, getJSON, getJSONIfChanged, getInsights, getInsightsIfChanged, getIssue, getIssueIfChanged, getIssues, getIssuesIfChanged, getMeta, getMetaIfChanged, getSignoff, getTriage, getTriageIfChanged, patchIssue, postAnswer, postComment, postDefer, postSignoff, postUndefer, putPriority, search, sendJSON, setCloseCandidate } from "./client";
 import { session } from "../session.svelte";
 
 const json = (body: unknown, init: ResponseInit = {}) =>
@@ -198,6 +198,15 @@ describe("api client writes", () => {
     expect(path).toBe("/api/v1/issues/x-1/answer");
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body as string)).toEqual({ option: "b", text: "because" });
+  });
+
+  it("postComment POSTs the text to the comments path", async () => {
+    fetchMock.mockResolvedValue(json(ok));
+    await postComment("x-1", { text: "hi there" });
+    const [path, init] = sent();
+    expect(path).toBe("/api/v1/issues/x-1/comments");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ text: "hi there" });
   });
 
   it("postDefer POSTs the date and reason, and an empty body for the icebox", async () => {

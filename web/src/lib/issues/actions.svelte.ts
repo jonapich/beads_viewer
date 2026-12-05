@@ -1,10 +1,11 @@
-import type { AnswerRequest, ApprovalBulkResponse, ApprovalRequest, DeferRequest, SignoffRequest, WriteResponse } from "../api/types";
+import type { AnswerRequest, ApprovalBulkResponse, CommentRequest, ApprovalRequest, DeferRequest, SignoffRequest, WriteResponse } from "../api/types";
 import type { ToastAction, ToastKind } from "../toasts.svelte";
 
 /** The write calls (lib/api/client.ts); tests pass a fake. */
 export interface WriteClient {
   postSignoff(id: string, req: SignoffRequest): Promise<WriteResponse>;
   postAnswer(id: string, req: AnswerRequest): Promise<WriteResponse>;
+  postComment(id: string, req: CommentRequest): Promise<WriteResponse>;
   postApproval(id: string, req: ApprovalRequest): Promise<WriteResponse>;
   postApproveAll(ids: readonly string[]): Promise<ApprovalBulkResponse>;
   postDefer(id: string, req: DeferRequest): Promise<WriteResponse>;
@@ -36,6 +37,8 @@ export const rejectKey = (id: string) => `r:${id}`;
 export const answerKey = (id: string) => `a:${id}`;
 /** The unsent "Request changes" text of a design review. */
 export const changesKey = (id: string) => `c:${id}`;
+/** The unsent text of the detail view's comment box. */
+export const commentKey = (id: string) => `m:${id}`;
 /** What "Approve mock" posts as the answer. */
 export const APPROVED_TEXT = "approved";
 /** The picked option of a decision (the key letter), "" when the user has not picked. */
@@ -244,6 +247,15 @@ export class IssueActions {
     const body: AnswerRequest = { ...(option !== "" ? { option } : {}), ...(text !== "" ? { text } : {}) };
     const ok = await this.run(id, () => this.env.client.postAnswer(id, body), () => `Answer posted on ${id}`);
     if (ok) this.dropDrafts(answerKey(id), optionKey(id));
+    return ok;
+  }
+
+  /** The user's own comment (kind user); blank text is not sent. The draft goes on success. */
+  async addComment(id: string, text: string): Promise<boolean> {
+    const body = text.trim();
+    if (body === "") return false;
+    const ok = await this.run(id, () => this.env.client.postComment(id, { text: body }), () => `Comment added to ${id}`);
+    if (ok) this.dropDrafts(commentKey(id));
     return ok;
   }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import type { IssueDetail } from "../../lib/api/types";
   import { defaultCommentOpen, kindCounts } from "../../lib/issues/detail";
   import CommentItem from "./CommentItem.svelte";
@@ -9,9 +10,11 @@
     detail: IssueDetail;
     now: number;
     open?: boolean;
+    /** Rendered after the comments: the detail view's comment box. The peek drawer passes none. */
+    composer?: Snippet;
   }
 
-  let { detail, now, open = $bindable(false) }: Props = $props();
+  let { detail, now, open = $bindable(false), composer }: Props = $props();
 
   // View state, kept here so a refetch (every live update) re-renders in place and loses nothing.
   // Per-comment overrides are keyed by comment id (unique across issues); the filter by issue id.
@@ -32,12 +35,15 @@
 </script>
 
 {#snippet actions()}
-  <button type="button" class="link" onclick={() => setAll(true)}>Expand all</button>
-  <span class="faint">·</span>
-  <button type="button" class="link" onclick={() => setAll(false)}>Collapse all</button>
+  {#if detail.comments.length > 0}
+    <button type="button" class="link" onclick={() => setAll(true)}>Expand all</button>
+    <span class="faint">·</span>
+    <button type="button" class="link" onclick={() => setAll(false)}>Collapse all</button>
+  {/if}
 {/snippet}
 
 <Section name="activity" title="Activity" count={detail.comments.length} bind:open {actions}>
+  {#if detail.comments.length > 0}
   <div class="chips" role="group" aria-label="Filter by kind">
     <button type="button" class="fchip" aria-pressed={filter === "all"} onclick={() => (picked = { id: detail.id, kind: "all" })}>
       All <span class="n">{detail.comments.length}</span>
@@ -48,6 +54,7 @@
       </button>
     {/each}
   </div>
+  {/if}
   <div class="list">
     {#each shown as c (c.id)}
       <CommentItem
@@ -60,6 +67,7 @@
       />
     {/each}
   </div>
+  {#if composer}{@render composer()}{/if}
 </Section>
 
 <style>

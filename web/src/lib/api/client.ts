@@ -1,6 +1,7 @@
 import { session } from "../session.svelte";
 import type {
   AnswerRequest,
+  CommentRequest,
   ApiErrorBody,
   ApprovalBulkResponse,
   ApprovalRequest,
@@ -285,6 +286,10 @@ export const postApproveAll = (ids: readonly string[]) =>
 /** Answers a needs-decision / needs-design issue: an option key, free text, or both. */
 export const postAnswer = (id: string, req: AnswerRequest) =>
   sendJSON<WriteResponse>("POST", issueActionPath(id, "answer"), req);
+
+/** Adds the user's own comment (kind user, bd's default author) to any issue, closed ones included. */
+export const postComment = (id: string, req: CommentRequest) =>
+  sendJSON<WriteResponse>("POST", issueActionPath(id, "comments"), req);
 
 /**
  * Sets an open issue aside (bd defer): until a date (a snooze the tracker reopens by itself), or with no

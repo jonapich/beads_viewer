@@ -10,7 +10,7 @@
   import Toolbar from "../components/issues/Toolbar.svelte";
   import TreeRowView from "../components/issues/TreeRow.svelte";
   import VirtualList from "../components/VirtualList.svelte";
-  import { postAnswer, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../lib/api/client";
+  import { postAnswer, postComment, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../lib/api/client";
   import { IssueActions } from "../lib/issues/actions.svelte";
   import { isDefaultFilters } from "../lib/issues/filter";
   import { EMPTY_VIEW, listView } from "../lib/issues/visible";
@@ -44,7 +44,7 @@
   // Writes (the quick actions) need a tracker bv can write to: meta.capabilities.writes.
   const writes = $derived(feed.meta?.capabilities?.writes ?? false);
   const actions = new IssueActions({
-    client: { postSignoff, postAnswer, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
+    client: { postSignoff, postAnswer, postComment, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
     toasts,
     writable: () => writes,
     refresh: () => feed.refresh(),

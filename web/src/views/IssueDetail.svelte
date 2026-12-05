@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import Activity from "../components/detail/Activity.svelte";
+  import CommentComposer from "../components/detail/CommentComposer.svelte";
   import DecisionCard from "../components/detail/DecisionCard.svelte";
   import DetailHeader from "../components/detail/DetailHeader.svelte";
   import DetailSkeleton from "../components/detail/DetailSkeleton.svelte";
@@ -17,8 +18,8 @@
   import Notice from "../components/work/Notice.svelte";
   import DescriptionEditor from "../components/detail/DescriptionEditor.svelte";
   import { refocus as refocusOn, refocusForm } from "../components/detail/focus";
-  import { patchIssue, postAnswer, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../lib/api/client";
-  import { IssueActions } from "../lib/issues/actions.svelte";
+  import { patchIssue, postAnswer, postComment, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../lib/api/client";
+  import { commentKey, IssueActions } from "../lib/issues/actions.svelte";
   import { deferNotice } from "../lib/issues/deferred";
   import { actionTarget, isReadOnly, localCaptures, noteHolds, readOnlyNotice, relationshipCount, sectionOpen } from "../lib/issues/detail";
   import { DetailFeed } from "../lib/issues/detail-feed.svelte";
@@ -59,7 +60,7 @@
   const writes = $derived(feed.meta?.capabilities?.writes ?? false);
   const readOnly = $derived(isReadOnly(writes, detail));
   const actions = new IssueActions({
-    client: { postSignoff, postAnswer, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
+    client: { postSignoff, postAnswer, postComment, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
     toasts,
     writable: () => !readOnly,
     // After our own write lands, the open field editors move to the new updated_at (when their
@@ -277,8 +278,21 @@
           </Section>
         {/if}
 
-        {#if detail.comments.length > 0}
-          <Activity {detail} {now} bind:open={() => isOpen("activity"), (v) => setOpen("activity", v)} />
+        <!-- With no comments the section still shows, for the comment box; a read-only tracker has none to offer. -->
+        {#if detail.comments.length > 0 || !readOnly}
+          <Activity {detail} {now} bind:open={() => isOpen("activity"), (v) => setOpen("activity", v)}>
+            {#snippet composer()}
+              {#if !readOnly}
+                <CommentComposer
+                  id={detail.id}
+                  text={actions.getDraft(commentKey(detail.id))}
+                  {busy}
+                  ontext={(v) => actions.setDraft(commentKey(detail.id), v)}
+                  onpost={(text) => void actions.addComment(detail.id, text)}
+                />
+              {/if}
+            {/snippet}
+          </Activity>
         {/if}
 
         <History {detail} {now} bind:open={() => isOpen("history"), (v) => setOpen("history", v)} />

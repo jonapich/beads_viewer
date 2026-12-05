@@ -1,4 +1,4 @@
-import { expect, row, test, writeResponse } from "./fixtures";
+import { expect, openSection, row, test, writeResponse } from "./fixtures";
 
 test.beforeEach(async ({ page, rw }) => {
   await rw.signIn(page);
@@ -62,4 +62,28 @@ test("decision answer: the picked option and note are posted and the label is re
   expect(tracker.show(decision).labels ?? []).not.toContain("needs-decision");
   const comments = tracker.json<{ text: string }[]>("comments", decision, "--json");
   expect(comments.map((c) => c.text).join("\n")).toContain("e2e answer");
+});
+
+test("comment: a bead with no comments still offers the box, and the text lands in bd as a user comment", async ({ page, rw, tracker }) => {
+  const { cart } = tracker.ids;
+  await page.goto(`${rw.base}/issues/${cart}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cart model");
+  expect(tracker.json<unknown[] | null>("comments", cart, "--json") ?? []).toHaveLength(0);
+
+  const activity = await openSection(page, "activity");
+  const add = activity.getByRole("button", { name: "Add comment" });
+  await expect(add).toBeDisabled();
+  await activity.getByLabel("Add a comment").fill("e2e user comment");
+  await expect(add).toBeEnabled();
+
+  const post = writeResponse(page, "POST", cart, "/comments");
+  await add.click();
+  expect((await post).status()).toBe(200);
+
+  // The new comment shows up in the section and the box is empty again.
+  await expect(activity).toContainText("e2e user comment");
+  await expect(activity.getByLabel("Add a comment")).toHaveValue("");
+  const comments = tracker.json<{ text: string }[]>("comments", cart, "--json");
+  // bd stores the kind as a first line of the text; the author is left to bd.
+  expect(comments.map((c) => c.text)).toEqual(["bd-kind: user\ne2e user comment"]);
 });

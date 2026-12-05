@@ -14,6 +14,7 @@
     getSignoffIfChanged,
     getSliceMetricsIfChanged,
     postAnswer,
+    postComment,
     postApproval,
     postApproveAll,
     postDefer,
@@ -307,7 +308,7 @@
   const outcome = $derived<Outcome | undefined>(sel.id ? outcomes.get(sel.id) : undefined);
 
   const actions = new IssueActions({
-    client: { postSignoff, postAnswer, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
+    client: { postSignoff, postAnswer, postComment, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
     toasts,
     writable: () => !readOnly,
     // The lists, the pane and the nav badge all follow the write before it counts as done.

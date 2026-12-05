@@ -592,6 +592,14 @@ type AnswerRequest struct {
 	Changes bool   `json:"changes,omitempty"`
 }
 
+// CommentRequest is the body of POST /api/v1/issues/{id}/comments: the user's
+// own comment, required, at most 10000 bytes, trimmed. It is posted as a comment
+// of kind user (author left to the tracker's default), on any issue, closed ones
+// included; there is no kind to choose.
+type CommentRequest struct {
+	Text string `json:"text"`
+}
+
 // DeferRequest is the body of POST /api/v1/issues/{id}/defer; POST .../undefer
 // takes none. Until is empty (no date: deferred until someone undefers it), a
 // relative offset such as "+7d" (+<n> and min, h, d, w, m or y), or a date

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import type { ApprovalBulkResponse, WriteResponse } from "../api/types";
 import type { ToastAction } from "../toasts.svelte";
-import { answerKey, changesKey, IssueActions, noteKey, optionKey, rejectKey, type ActionsEnv, type WriteClient } from "./actions.svelte";
+import { answerKey, changesKey, commentKey, IssueActions, noteKey, optionKey, rejectKey, type ActionsEnv, type WriteClient } from "./actions.svelte";
 
 const resp = (over: Partial<WriteResponse> = {}): WriteResponse => ({ id: "x-1", generation: 2, data_hash: "h", ...over });
 
@@ -11,6 +11,7 @@ function setup(over: { writable?: boolean; client?: Partial<WriteClient>; refres
   const client: WriteClient = {
     postSignoff: vi.fn(async (id, req) => (log.push(`signoff ${id} ${JSON.stringify(req)}`), resp())),
     postAnswer: vi.fn(async (id, req) => (log.push(`answer ${id} ${JSON.stringify(req)}`), resp())),
+    postComment: vi.fn(async (id, req) => (log.push(`comment ${id} ${JSON.stringify(req)}`), resp())),
     postApproval: vi.fn(async (id, req) => (log.push(`approval ${id} ${JSON.stringify(req)}`), resp())),
     postApproveAll: vi.fn(async (ids) => (log.push(`approve-all ${ids.join(",")}`), { approved: [...ids], failed: [], generation: 2, data_hash: "h" })),
     postDefer: vi.fn(async (id, req) => (log.push(`defer ${id} ${JSON.stringify(req)}`), resp())),
@@ -425,6 +426,41 @@ describe("IssueActions design review", () => {
     expect(failing.actions.changesOpen).toBe("x-1");
     expect(failing.actions.getDraft(changesKey("x-1"))).toBe("more contrast");
     expect(failing.toasts).toEqual([["danger", "x-1 is not waiting for a design review"]]);
+  });
+
+  it("a comment posts the trimmed text, toasts, refetches and drops its draft", async () => {
+    const { actions, toasts, log } = setup();
+    actions.setDraft(commentKey("x-1"), "  looks good  ");
+    await expect(actions.addComment("x-1", actions.getDraft(commentKey("x-1")))).resolves.toBe(true);
+    expect(log).toEqual(["comment x-1 {\"text\":\"looks good\"}", "sticky x-1", "refresh"]);
+    expect(toasts).toEqual([["success", "Comment added to x-1"]]);
+    expect(actions.getDraft(commentKey("x-1"))).toBe("");
+    expect(actions.isBusy("x-1")).toBe(false);
+  });
+
+  it("a comment sends nothing when blank, while busy or on a read-only tracker, and keeps its draft when the write fails", async () => {
+    const { actions, client } = setup();
+    await expect(actions.addComment("x-1", " \n ")).resolves.toBe(false);
+    expect(client.postComment).not.toHaveBeenCalled();
+
+    const ro = setup({ writable: false });
+    await expect(ro.actions.addComment("x-1", "hi")).resolves.toBe(false);
+    expect(ro.client.postComment).not.toHaveBeenCalled();
+
+    let release: (r: WriteResponse) => void = () => {};
+    const slow = setup({ client: { postComment: vi.fn(() => new Promise<WriteResponse>((r) => (release = r))) } });
+    const first = slow.actions.addComment("x-1", "one");
+    await vi.waitFor(() => expect(slow.actions.isBusy("x-1")).toBe(true));
+    await expect(slow.actions.addComment("x-1", "two")).resolves.toBe(false);
+    release(resp());
+    await first;
+    expect(slow.client.postComment).toHaveBeenCalledTimes(1);
+
+    const failing = setup({ client: { postComment: vi.fn(async () => Promise.reject(new ApiError(502, "tracker_failed", "bd exploded"))) } });
+    failing.actions.setDraft(commentKey("x-1"), "keep me");
+    await expect(failing.actions.addComment("x-1", "keep me")).resolves.toBe(false);
+    expect(failing.actions.getDraft(commentKey("x-1"))).toBe("keep me");
+    expect(failing.toasts).toEqual([["danger", "bd exploded"]]);
   });
 
   it("sends nothing on a read-only tracker", async () => {

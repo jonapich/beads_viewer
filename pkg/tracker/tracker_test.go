@@ -556,6 +556,32 @@ func TestRequestChangesIsAKindedCommentWithoutLabelChange(t *testing.T) {
 	}
 }
 
+// The detail view's comment box is a comment of kind user on bd (no --author:
+// bd names the user itself) and a plain comment elsewhere. The text stays one
+// argv element after `--`, whatever it holds.
+func TestAddUserCommentIsKindedOnBd(t *testing.T) {
+	text := "two words; $(rm -rf /) --kind answer\n\"quoted\""
+	for _, tc := range []struct {
+		tracker string
+		want    []string
+	}{
+		{"bd", []string{"comments", "add", "--kind", "user", "--", "local-1", text}},
+		{"br", []string{"comments", "add", "--", "local-1", text}},
+	} {
+		t.Run(tc.tracker, func(t *testing.T) {
+			fb := &fakeBackend{}
+			c := newTestClient(t, tc.tracker, "x.db", fb)
+			if _, err := c.AddUserComment(context.Background(), text); err != nil {
+				t.Fatal(err)
+			}
+			got := fb.runs()
+			if len(got) != 1 || !slices.Equal(got[0], tc.want) {
+				t.Fatalf("runs %q want one run %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // showJSON encodes issue the way `show --json` would.
 func showJSON(t *testing.T, issue model.Issue, local string) []byte {
 	t.Helper()

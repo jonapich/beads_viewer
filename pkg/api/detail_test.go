@@ -198,7 +198,7 @@ func TestIssueDetailErrors(t *testing.T) {
 		"unknown":        "/api/v1/issues/nope",
 		"empty id":       "/api/v1/issues/",
 		"encoded slash":  "/api/v1/issues/fx-a%2Fb",
-		"nested path":    "/api/v1/issues/fx-a/comments",
+		"nested path":    "/api/v1/issues/fx-a/notes",
 		"case sensitive": "/api/v1/issues/FX-A",
 	} {
 		rec := do(h, "GET", target, withSession())

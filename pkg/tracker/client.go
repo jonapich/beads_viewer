@@ -216,6 +216,15 @@ func (c *Client) AnswerQuestion(ctx context.Context, text, removeLabel string) (
 // round. On bd the comment is kinded (agents read it with
 // `bd comments <id> --kind user --last`); any other tracker gets a plain comment.
 func (c *Client) RequestChanges(ctx context.Context, text string) (Result, error) {
+	return c.AddUserComment(ctx, text)
+}
+
+// AddUserComment posts text as a comment of kind user: the user's own words,
+// which agents read with `bd comments <id> --kind user --last`. The author stays
+// bd's default (the user's name), so there is no --author. Any tracker other than
+// bd gets a plain comment: br has no --kind. The text is one argv element after
+// `--`, never interpolated.
+func (c *Client) AddUserComment(ctx context.Context, text string) (Result, error) {
 	post := commentOp(text)
 	if c.origin.Tracker == "bd" {
 		post = op{args: []string{"comments", "add", "--kind", agentdesk.KindUser}, trailing: []string{text}}

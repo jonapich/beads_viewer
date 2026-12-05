@@ -25,6 +25,7 @@ import (
 //	POST   /api/v1/issues/{id}/approval               {approve, note}
 //	POST   /api/v1/approval/approve                   {ids}
 //	POST   /api/v1/issues/{id}/answer                 {option, text, changes}
+//	POST   /api/v1/issues/{id}/comments               {text}
 //	POST   /api/v1/issues/{id}/defer                  {until, reason}
 //	POST   /api/v1/issues/{id}/undefer
 //	PUT    /api/v1/issues/{id}/priority               {priority}
@@ -54,6 +55,7 @@ const (
 	subSignoff        = "signoff"
 	subApproval       = "approval"
 	subAnswer         = "answer"
+	subComments       = "comments"
 	subDefer          = "defer"
 	subUndefer        = "undefer"
 	subPriority       = "priority"
@@ -67,6 +69,7 @@ type issueWriter interface {
 	Approval(ctx context.Context, approve bool, note string) (tracker.Result, error)
 	AnswerQuestion(ctx context.Context, text, removeLabel string) (tracker.Result, error)
 	RequestChanges(ctx context.Context, text string) (tracker.Result, error)
+	AddUserComment(ctx context.Context, text string) (tracker.Result, error)
 	Defer(ctx context.Context, until, reason string) (tracker.Result, error)
 	Undefer(ctx context.Context) (tracker.Result, error)
 	SetPriority(ctx context.Context, p int) (tracker.Result, error)
@@ -93,7 +96,7 @@ func (s *server) writerFor(issue model.Issue, sourcePath string) (issueWriter, e
 
 func isWriteSub(sub string) bool {
 	switch sub {
-	case subSignoff, subApproval, subAnswer, subDefer, subUndefer, subPriority, subCloseCandidate:
+	case subSignoff, subApproval, subAnswer, subComments, subDefer, subUndefer, subPriority, subCloseCandidate:
 		return true
 	}
 	return false
@@ -214,6 +217,8 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 		} else {
 			req.text = agentdesk.DecisionComment(nil, req.text)
 		}
+	case subComments:
+		// Any bead takes a comment, closed ones included: nothing to check.
 	case subDefer:
 		// Deferring a deferred bead again is allowed: it moves the date.
 		if closedLike(issue.Status) {
@@ -261,6 +266,8 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 		} else {
 			res, err = wr.AnswerQuestion(wctx, req.text, removeLabel)
 		}
+	case subComments:
+		res, err = wr.AddUserComment(wctx, req.text)
 	case subDefer:
 		res, err = wr.Defer(wctx, req.until, req.reason)
 	case subUndefer:
@@ -532,6 +539,7 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 	var signoff SignoffRequest
 	var approval ApprovalRequest
 	var answer AnswerRequest
+	var comment CommentRequest
 	var deferral DeferRequest
 	var prio PriorityRequest
 	switch sub {
@@ -541,6 +549,8 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 		dst = &approval
 	case subAnswer:
 		dst = &answer
+	case subComments:
+		dst = &comment
 	case subDefer:
 		dst = &deferral
 	default:
@@ -596,6 +606,14 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 		}
 		if req.option == "" && req.text == "" {
 			return bad("an answer needs an option or text")
+		}
+	case subComments:
+		if msg := checkText("text", comment.Text); msg != "" {
+			return bad(msg)
+		}
+		req.text = strings.TrimSpace(comment.Text)
+		if req.text == "" {
+			return bad("a comment needs text")
 		}
 	case subDefer:
 		if msg := checkText("reason", deferral.Reason); msg != "" {

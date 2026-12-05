@@ -1,5 +1,5 @@
 import { tick } from "svelte";
-import { postAnswer, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../api/client";
+import { postAnswer, postComment, postApproval, postApproveAll, postDefer, postSignoff, postUndefer, putPriority, setCloseCandidate } from "../api/client";
 import type { ListItem } from "../api/types";
 import { IssueActions } from "../issues/actions.svelte";
 import { toasts } from "../toasts.svelte";
@@ -52,7 +52,7 @@ export class PeekHost {
   constructor(env: PeekHostEnv) {
     this.#env = env;
     this.actions = new IssueActions({
-      client: { postSignoff, postAnswer, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
+      client: { postSignoff, postAnswer, postComment, postApproval, postApproveAll, postDefer, postUndefer, putPriority, setCloseCandidate },
       toasts,
       writable: env.writable,
       refresh: env.refresh,

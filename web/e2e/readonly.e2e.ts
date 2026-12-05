@@ -1,4 +1,4 @@
-import { expect, row, test } from "./fixtures";
+import { expect, openSection, row, test } from "./fixtures";
 
 // The read-only instance serves a copy of the exported JSONL with no bd database beside it, so
 // bv has no write route for it.
@@ -18,6 +18,19 @@ test.describe("read-only tracker", () => {
     await expect(page.getByRole("button", { name: "Edit title" })).toHaveCount(0);
     await expect(page.locator("button[data-status-anchor]")).toHaveCount(0);
     await expect(page.locator('[data-pop-anchor="prio"]')).toBeDisabled();
+  });
+
+  test("the detail page has no comment box", async ({ page, ro, tracker: { ids } }) => {
+    await page.goto(`${ro.base}/issues/${ids.payform}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Payment form");
+    await openSection(page, "activity");
+    await expect(page.getByRole("button", { name: "Add comment" })).toHaveCount(0);
+    await expect(page.getByLabel("Add a comment")).toHaveCount(0);
+
+    // With no comments there is nothing to show, so the Activity section is not drawn at all.
+    await page.goto(`${ro.base}/issues/${ids.cart}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cart model");
+    await expect(page.locator('[data-sec="activity"]')).toHaveCount(0);
   });
 
   test("the list's priority pills are disabled", async ({ page, ro, tracker: { ids } }) => {

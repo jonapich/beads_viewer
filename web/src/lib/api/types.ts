@@ -1012,6 +1012,12 @@ export interface AnswerRequest {
   changes?: boolean;
 }
 
+/** Body of POST /api/v1/issues/{id}/comments (pkg/api/dto.go CommentRequest). */
+export interface CommentRequest {
+  /** The comment, required, at most 10000 bytes; trimmed server-side. Posted as kind user. */
+  text: string;
+}
+
 /**
  * Body of POST /api/v1/issues/{id}/defer (pkg/api/dto.go DeferRequest). POST .../undefer takes none.
  * The issue must be open; deferring a deferred one moves its date.

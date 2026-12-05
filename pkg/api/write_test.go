@@ -64,6 +64,10 @@ func (f *fakeWriter) RequestChanges(_ context.Context, text string) (tracker.Res
 	return f.do(fmt.Sprintf("changes text=%q", text))
 }
 
+func (f *fakeWriter) AddUserComment(_ context.Context, text string) (tracker.Result, error) {
+	return f.do(fmt.Sprintf("comment text=%q", text))
+}
+
 func (f *fakeWriter) Defer(_ context.Context, until, reason string) (tracker.Result, error) {
 	return f.do(fmt.Sprintf("defer until=%q reason=%q", until, reason))
 }
@@ -419,6 +423,67 @@ func TestWriteAnswerTextOnlyAndOptionOnly(t *testing.T) {
 	if !slices.Equal(calls, want) {
 		t.Fatalf("calls = %q, want %q", calls, want)
 	}
+}
+
+func TestWriteComment(t *testing.T) {
+	env := newWriteEnv(t, nil)
+	// Any bead takes a comment: an open one, a closed one, one with no question.
+	for _, id := range []string{"fx-c", "fx-done"} {
+		got := decodeWrite(t, sendJSON(env.h, http.MethodPost, "/api/v1/issues/"+id+"/comments", `{"text":"  looks good\nship it \"now\"  "}`))
+		if got.ID != id {
+			t.Fatalf("response = %+v", got)
+		}
+	}
+	want := []string{
+		fmt.Sprintf("comment text=%q", "looks good\nship it \"now\""),
+		fmt.Sprintf("comment text=%q", "looks good\nship it \"now\""),
+	}
+	if calls := env.fw.callList(); !slices.Equal(calls, want) {
+		t.Fatalf("calls = %q, want %q", calls, want)
+	}
+}
+
+func TestWriteCommentRefused(t *testing.T) {
+	env := newWriteEnv(t, nil)
+	long := strings.Repeat("x", maxWriteText+1)
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		code       string
+	}{
+		{"missing text", `{}`, 400, "bad_request"},
+		{"empty text", `{"text":""}`, 400, "bad_request"},
+		{"blank text", `{"text":"  \n\t "}`, 400, "bad_request"},
+		{"text too long", `{"text":"` + long + `"}`, 400, "bad_request"},
+		{"text with NUL", `{"text":"a\u0000b"}`, 400, "bad_request"},
+		{"a kind is not accepted", `{"text":"x","kind":"answer"}`, 400, "bad_request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			expectError(t, sendJSON(env.h, http.MethodPost, "/api/v1/issues/fx-c/comments", tc.body), tc.status, tc.code)
+		})
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
+		rec := sendJSON(env.h, method, "/api/v1/issues/fx-c/comments", `{"text":"x"}`)
+		expectError(t, rec, http.StatusMethodNotAllowed, "method_not_allowed")
+		if got := rec.Header().Get("Allow"); got != http.MethodPost {
+			t.Fatalf("%s: Allow = %q", method, got)
+		}
+	}
+	expectError(t, sendJSON(env.h, http.MethodPost, "/api/v1/issues/no-such-issue/comments", `{"text":"x"}`), http.StatusNotFound, "not_found")
+	expectNoCalls(t, env.fw)
+	if g := env.store.Current().Gen; g != 1 {
+		t.Fatalf("a rejected request reloaded the store: gen %d", g)
+	}
+}
+
+func TestWriteCommentReadOnly(t *testing.T) {
+	env := newWriteEnv(t, nil)
+	env.setFactoryErr(tracker.OriginError(nil))
+	e := expectError(t, sendJSON(env.h, http.MethodPost, "/api/v1/issues/fx-c/comments", `{"text":"x"}`), http.StatusForbidden, "read_only")
+	if !strings.Contains(e.Message, "read-only") {
+		t.Fatalf("message = %q", e.Message)
+	}
+	expectNoCalls(t, env.fw)
 }
 
 func TestWriteBadBodies(t *testing.T) {
