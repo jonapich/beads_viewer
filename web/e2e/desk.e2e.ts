@@ -339,6 +339,37 @@ test.describe("agent desk", () => {
     await expect(selected).toHaveCount(1);
   });
 
+  // beads-bha: an agent rewrites the label of a bead that is on show (remove, then add back). The
+  // snapshot in between lacks the bead, so the desk says "Handled elsewhere"; when the label is back
+  // the bead still awaits the user and must read as the awaiting row it is.
+  test("a bead whose label an agent rewrites in the background is not left as 'Handled elsewhere'", async ({ page, rw, tracker }) => {
+    const { id } = tracker.json<{ id: string }>("create", "--json", "Desk spec rewrite", "--type", "task", "--label", "needs-spec", "--description", "Question: Which rule?");
+    try {
+      tracker.export();
+      await page.goto(`${rw.base}/desk?tab=spec&id=${id}`);
+      const line = page.locator(`[data-row="${id}"]`);
+      await expect(line).toBeVisible();
+      await expect(line).not.toContainText("Handled elsewhere");
+
+      tracker.bd("update", id, "--remove-label", "needs-spec");
+      tracker.export();
+      await expect(line).toContainText("Handled elsewhere");
+
+      tracker.bd("update", id, "--add-label", "needs-spec");
+      tracker.export();
+      // Back in the queue: listed, with no mark (it may have lingered out of the list first, and comes back).
+      await expect(line).toHaveCount(1);
+      await expect(line).not.toContainText("Handled elsewhere");
+      await line.click();
+      await expect(page.locator(".pane")).toHaveAttribute("data-pane", id);
+      await expect(page.locator(".pane")).not.toContainText("no longer awaits you");
+      await expect(page.locator(".pane").getByRole("button", { name: "Post answer" })).toBeVisible();
+    } finally {
+      tracker.bd("close", id);
+      tracker.export();
+    }
+  });
+
   test("Design: a question with no mock yet is listed as waiting, says so and can still be answered", async ({ page, rw, tracker }) => {
     const { deskDesign } = tracker.ids;
     await page.goto(`${rw.base}/desk?tab=design&id=${deskDesign}`);

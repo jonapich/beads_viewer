@@ -47,6 +47,7 @@
     questionGroups,
     reconcile,
     removeRow,
+    returnedIds,
     sectionOf,
     selectionFor,
     signoffGroups,
@@ -167,25 +168,47 @@
   }
 
   /** Rows that left the list without a write from this desk: marked, and lingering like the rest. */
-  function markElsewhere(ids: string[]): void {
+  function markElsewhere(ids: string[], t: ListTab): void {
     pinned = new Set([...pinned, ...ids]);
     const next = new Map(outcomes);
     for (const id of ids) {
-      if (!next.has(id)) next.set(id, { kind: "elsewhere" });
+      if (!next.has(id)) next.set(id, { kind: "elsewhere", tab: t });
       schedule(id, LINGER_MS);
     }
     outcomes = next;
   }
 
   /**
-   * Takes the list of one tab from the server: the rows that left without a write from this desk are
-   * marked handled elsewhere, and the list is reconciled with what is on show.
+   * Rows the server lists again after they were marked handled elsewhere (an agent rewrote their
+   * label: absent from one snapshot, back in the next) are awaiting rows again: the mark, the pin and
+   * the pending unpin go, and the row updates in place.
    */
-  function load(t: ListTab, incoming: DeskGroup[], p: ReadonlySet<string>): void {
+  function releaseReturned(ids: string[]): void {
+    const back = new Set(ids);
+    for (const id of back) {
+      clearTimeout(timers.get(id));
+      timers.delete(id);
+    }
+    pinned = new Set([...pinned].filter((p) => !back.has(p)));
+    const next = new Map(outcomes);
+    for (const id of back) next.delete(id);
+    outcomes = next;
+  }
+
+  /**
+   * Takes the list of one tab from the server: the rows that left without a write from this desk are
+   * marked handled elsewhere, the ones that came back lose that mark, and the list is reconciled with
+   * what is on show. `awaiting` names the rows the server lists in any tab of the same response: one
+   * that only moved to another tab did not leave the queue.
+   */
+  function load(t: ListTab, incoming: DeskGroup[], p: ReadonlySet<string>, awaiting?: ReadonlySet<string>): void {
     const prev = shown[t] ?? [];
-    const gone = departedIds(prev, incoming, p);
-    if (gone.length > 0) markElsewhere(gone);
-    show(t, reconcile(prev, incoming, gone.length > 0 ? new Set([...p, ...gone]) : p));
+    const back = returnedIds(t, incoming, outcomes);
+    if (back.length > 0) releaseReturned(back);
+    const pins = back.length > 0 ? new Set([...p].filter((id) => !back.includes(id))) : p;
+    const gone = departedIds(prev, incoming, pins, awaiting);
+    if (gone.length > 0) markElsewhere(gone, t);
+    show(t, reconcile(prev, incoming, gone.length > 0 ? new Set([...pins, ...gone]) : pins));
   }
 
   // One /inbox fetch feeds the four question tabs, each taking the items of its category.
@@ -194,7 +217,8 @@
     const p = pinned;
     if (!data) return;
     untrack(() => {
-      for (const t of QUESTION_TABS) load(t, questionGroups(data, t), p);
+      const awaiting = new Set(data.groups.flatMap((g) => g.items.map((it) => it.id)));
+      for (const t of QUESTION_TABS) load(t, questionGroups(data, t), p, awaiting);
     });
   });
   $effect(() => {

@@ -226,6 +226,8 @@ export interface Outcome {
   kind: OutcomeKind;
   /** For an answer: what was posted, as "(b) keep the cart". */
   note?: string;
+  /** For "elsewhere": the list tab the row left (see returnedIds). */
+  tab?: string;
 }
 export type Outcomes = ReadonlyMap<string, Outcome>;
 
@@ -316,13 +318,35 @@ export function reconcile(prev: readonly DeskGroup[], incoming: readonly DeskGro
  * The rows that were on show and are not in the new list although this desk did not write them
  * (not pinned): answered or signed off in the drawer, on the issue page or with bd. The view marks
  * them handled elsewhere and lets them linger like any handled row. Empty on the first load.
+ * `stillAwaiting` names rows the server lists in another tab of the same response (a bead whose
+ * label changed from needs-spec to needs-design): they moved, they did not leave the queue.
  */
-export function departedIds(prev: readonly DeskGroup[], incoming: readonly DeskGroup[], pinned: ReadonlySet<string>): string[] {
+export function departedIds(
+  prev: readonly DeskGroup[],
+  incoming: readonly DeskGroup[],
+  pinned: ReadonlySet<string>,
+  stillAwaiting: ReadonlySet<string> = new Set(),
+): string[] {
   if (prev.length === 0) return [];
   const listed = new Set(flatRows(incoming).map((r) => r.id));
   return flatRows(prev)
     .map((r) => r.id)
-    .filter((id) => !listed.has(id) && !pinned.has(id));
+    .filter((id) => !listed.has(id) && !pinned.has(id) && !stillAwaiting.has(id));
+}
+
+/**
+ * The rows of tab `tab` that were marked handled elsewhere when they left it and that the server
+ * lists there again. They never left the queue for good: a bead mid-way through an agent's label
+ * rewrite (needs-spec removed, then put back) is absent from one snapshot and back in the next. The
+ * view drops their mark so they read as the awaiting rows they are, updated in place.
+ */
+export function returnedIds(tab: string, incoming: readonly DeskGroup[], outcomes: Outcomes): string[] {
+  return flatRows(incoming)
+    .map((r) => r.id)
+    .filter((id) => {
+      const o = outcomes.get(id);
+      return o?.kind === "elsewhere" && o.tab === tab;
+    });
 }
 
 /** The list without row `id`; a group left empty goes with it. */

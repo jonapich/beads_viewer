@@ -32,6 +32,7 @@ import {
   readyCount,
   reconcile,
   removeRow,
+  returnedIds,
   sectionOf,
   selectionFor,
   signoffGroups,
@@ -783,6 +784,54 @@ describe("handled rows linger, whoever handled them", () => {
   it("names the elsewhere outcome and lingers two seconds", () => {
     expect(OUTCOME_LABEL.elsewhere).toBe("Handled elsewhere");
     expect(LINGER_MS).toBe(2000);
+  });
+});
+
+// beads-bha: an agent rewrites a bead's label (needs-spec removed, then put back) while it is on
+// show. The first snapshot lacks the row, so it is marked handled elsewhere; the next lists it again.
+describe("a row that left and came back is not handled elsewhere", () => {
+  const elsewhere = (tab: string, ...list: string[]): Outcomes => new Map(list.map((i) => [i, { kind: "elsewhere" as const, tab }]));
+
+  it("reports the row the tab lists again after it was marked elsewhere", () => {
+    const prev = [group("", "a", "b")];
+    const gap = [group("", "a")];
+    const gone = departedIds(prev, gap, new Set());
+    expect(gone).toEqual(["b"]);
+    const marked = elsewhere("spec", ...gone);
+    // The label is back before the linger is over: b is listed again but still carries the mark.
+    const back = [group("", "a", "b")];
+    expect(returnedIds("spec", back, marked)).toEqual(["b"]);
+    // The row is placed by the listing, in its old place.
+    expect(ids(reconcile(reconcile(prev, gap, new Set(gone)), back, new Set()))).toEqual([":a,b"]);
+  });
+
+  it("reports it after the linger removed the row too (it comes back as a new row)", () => {
+    const prev = [group("", "a", "b")];
+    const gap = [group("", "a")];
+    const gone = departedIds(prev, gap, new Set());
+    const lingering = reconcile(prev, gap, new Set(gone));
+    const after = removeRow(lingering, "b"); // the unpin
+    const back = [group("", "a", "b")];
+    expect(departedIds(after, back, new Set())).toEqual([]);
+    expect(ids(reconcile(after, back, new Set()))).toEqual([":a,b"]);
+    expect(returnedIds("spec", back, elsewhere("spec", "b"))).toEqual(["b"]);
+  });
+
+  it("leaves alone a row still absent, one handled here, and one that left another tab", () => {
+    const list = [group("", "a")];
+    expect(returnedIds("spec", list, elsewhere("spec", "b"))).toEqual([]);
+    expect(returnedIds("spec", list, done("a"))).toEqual([]); // answered from this desk: its own linger
+    expect(returnedIds("signoff", list, elsewhere("approval", "a"))).toEqual([]);
+    expect(returnedIds("spec", [], elsewhere("spec", "a"))).toEqual([]);
+  });
+
+  it("does not call a row that only moved to another tab handled elsewhere", () => {
+    const prev = [group("", "a", "b")];
+    const specNow = [group("", "a")];
+    expect(departedIds(prev, specNow, new Set())).toEqual(["b"]);
+    expect(departedIds(prev, specNow, new Set(), new Set(["a", "b"]))).toEqual([]);
+    // A row the whole response lacks is still handled elsewhere.
+    expect(departedIds(prev, specNow, new Set(), new Set(["a"]))).toEqual(["b"]);
   });
 });
 
