@@ -25,14 +25,15 @@
   const kids = $derived(epic ? (index.childrenByParent.get(item.id)?.length ?? 0) : 0);
   const done = $derived(index.closedChildren.get(item.id) ?? 0);
   const pct = $derived(percent(done, kids));
-  // A ready bead has no tag: its title is underlined in green.
+  // A ready bead has no tag: a small green dot follows its title.
   const ready = $derived(isReady(item));
   const collapsed = $derived(!!row && row.hasKids && !row.expanded);
 </script>
 
 <span class="c-title">
   <span class="t-line">
-    <button type="button" class="t-btn" class:muted class:epic class:rdy={ready} onclick={() => onpeek(item.id)}>{#each segments as s, i (i)}{#if s.m}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}</button>
+    <button type="button" class="t-btn" class:muted class:epic onclick={() => onpeek(item.id)}>{#each segments as s, i (i)}{#if s.m}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}</button>
+    {#if ready}<span class="dot" data-attn="ready" title="Ready"></span>{/if}
     {#if epic && kids > 0}
       <span class="pn">{done}/{kids}</span>
       <span class="prog" title="{done} of {kids} children closed"><i class="pct-{pct}"></i></span>
@@ -86,13 +87,6 @@
   .t-btn.epic {
     font-weight: 600;
   }
-  /* Ready: the title keeps its colour and gets a green underline. */
-  .t-btn.rdy {
-    text-decoration: underline;
-    text-decoration-color: var(--success);
-    text-decoration-thickness: 2px;
-    text-underline-offset: 4px;
-  }
   .cnt {
     font-size: var(--text-xs);
     color: var(--text-faint);
@@ -108,6 +102,9 @@
   }
   .dot[data-attn="warning"] {
     background: var(--warning);
+  }
+  .dot[data-attn="ready"] {
+    background: var(--success);
   }
   .pn {
     font-size: var(--text-xs);
