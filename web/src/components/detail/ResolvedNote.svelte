@@ -2,7 +2,7 @@
   import NeedsCard from "./NeedsCard.svelte";
 
   interface Props {
-    kind: "approved" | "disputed" | "answered" | "rejected" | "deferred";
+    kind: "approved" | "disputed" | "answered" | "rejected" | "deferred" | "changes";
     /** The follow-up bead a dispute filed. */
     followUp?: string;
   }
@@ -17,6 +17,7 @@
     {:else if kind === "answered"}✓ Answered just now
     {:else if kind === "rejected"}Rejected and closed
     {:else if kind === "deferred"}✓ Deferred just now
+    {:else if kind === "changes"}↩ Sent back for changes just now
     {:else}Disputed just now{#if followUp}{" · follow-up "}<a href="/issues/{encodeURIComponent(followUp)}">{followUp}</a>{/if}{/if}
   {/snippet}
 </NeedsCard>

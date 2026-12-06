@@ -73,6 +73,8 @@ export interface Manifest {
   apB: string;
   apOne: string;
   apReject: string;
+  /** A pending bead with no epic: the request-changes target (beads-cij). */
+  apRevise: string;
   apEpic2: string;
   apC: string;
   apD: string;
@@ -110,6 +112,7 @@ export const TITLES: Record<keyof Manifest, string> = {
   apB: "Approval child B",
   apOne: "Approval target",
   apReject: "Approval reject target",
+  apRevise: "Approval revise target",
   apEpic2: "Approval epic two",
   apC: "Approval child C",
   apD: "Approval child D",
@@ -356,6 +359,7 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   const apB = create(TITLES.apB, "--type", "bug", "--priority", "2", "--parent", apEpic);
   const apOne = create(TITLES.apOne, "--type", "feature", "--priority", "4", "--description", AP_DESCRIPTION);
   const apReject = create(TITLES.apReject, "--type", "task", "--priority", "4");
+  const apRevise = create(TITLES.apRevise, "--type", "task", "--priority", "4");
   const apC = create(TITLES.apC, "--type", "task", "--parent", apEpic2);
   const apD = create(TITLES.apD, "--type", "task", "--parent", apEpic2);
   bd(bdExe, dir, "config", "set", "approval.required", "false");
@@ -393,6 +397,7 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
     apB,
     apOne,
     apReject,
+    apRevise,
     apEpic2,
     apC,
     apD,

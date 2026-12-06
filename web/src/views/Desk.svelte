@@ -295,6 +295,7 @@
     () => {
       actions.closeDispute();
       actions.closeReject();
+      actions.closeRevise();
       actions.closeDefer();
     },
   );
@@ -370,7 +371,9 @@
     if (ok) {
       // Two seconds from the click, but never before the server has confirmed it. A deferred row stays
       // in the list (in its Deferred section): it is only released.
-      schedule(id, markedAt + LINGER_MS - Date.now(), outcomes.get(id)?.kind === "deferred");
+      // A row sent back for changes does the same: it moves to the Waiting section.
+      const kind = outcomes.get(id)?.kind;
+      schedule(id, markedAt + LINGER_MS - Date.now(), kind === "deferred" || kind === "changes");
       return;
     }
     const next = new Map(outcomes);

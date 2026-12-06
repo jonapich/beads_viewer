@@ -408,18 +408,21 @@ type SignoffResponse struct {
 	Groups []SignoffGroupDTO `json:"groups"`
 }
 
-// ApprovalDTO is the approval state of one issue: "pending", "approved" or
-// "rejected", and once decided when, by whom and the note.
+// ApprovalDTO is the approval state of one issue: "pending", "changes_requested",
+// "approved" or "rejected", and once decided when, by whom and the note.
 type ApprovalDTO = agentdesk.ApprovalRecord
 
 // ApprovalResponse is GET /api/v1/approval: the open beads pending approval,
 // grouped by epic, in agentdesk.BuildApprovalsAt order. Total includes the
 // deferred ones (Deferred of them; left out of the JSON when 0), which come last
-// in their group.
+// in their group. Beads the user sent back for changes are listed too (state
+// changes_requested), after the pending ones; ChangesRequested counts them (left
+// out of the JSON when 0) and Total and Deferred do not.
 type ApprovalResponse struct {
-	Total    int                       `json:"total"`
-	Deferred int                       `json:"deferred,omitempty"`
-	Groups   []agentdesk.ApprovalGroup `json:"groups"`
+	Total            int                       `json:"total"`
+	Deferred         int                       `json:"deferred,omitempty"`
+	ChangesRequested int                       `json:"changes_requested,omitempty"`
+	Groups           []agentdesk.ApprovalGroup `json:"groups"`
 }
 
 // TriageResponse is GET /api/v1/triage: close to robot-triage, but GUI-specific
@@ -547,10 +550,13 @@ type SignoffRequest struct {
 }
 
 // ApprovalRequest is the body of POST /api/v1/issues/{id}/approval. Approve is
-// required. The note is optional: with a rejection it is the reason (recorded as
+// required unless Changes is set. The note is optional: with a rejection it is the reason (recorded as
 // the close reason), with an approval a remark kept as approval_note.
+// Changes: true sends the bead back to the agent with Note (required); Approve
+// must then be absent.
 type ApprovalRequest struct {
 	Approve *bool  `json:"approve"`
+	Changes bool   `json:"changes,omitempty"`
 	Note    string `json:"note,omitempty"`
 }
 

@@ -46,7 +46,7 @@
     notSaved: string | null;
     now: number;
     /** A card write started: the view moves the selection on once it landed. */
-    onwrite: (write: Promise<boolean>, kind: "answered" | "approved" | "disputed" | "rejected" | "deferred") => void;
+    onwrite: (write: Promise<boolean>, kind: "answered" | "approved" | "disputed" | "rejected" | "deferred" | "changes") => void;
     /** Select the next row not handled yet: the Skip of every list tab, and "Next item" on a row that left. */
     onnext: () => void;
     onretry: () => void;
@@ -58,7 +58,7 @@
   const card = $derived.by((): "decision" | "approval" | "signoff" | null => {
     if (!detail || !target || outcome) return null;
     if (isQuestionTab(tab)) return canAnswer(target) && detail.decision ? "decision" : null;
-    if (tab === "approval") return target.status !== "closed" && detail.approval?.state === "pending" ? "approval" : null;
+    if (tab === "approval") return target.status !== "closed" && (detail.approval?.state === "pending" || detail.approval?.state === "changes_requested") ? "approval" : null;
     return awaitsSignoff(target) && detail.signoff ? "signoff" : null;
   });
   /** What the tab's beads wait for, for "<id> no longer <awaits ...>". */
@@ -206,6 +206,8 @@
         {actions}
         busy={actions.isBusy(detail.id)}
         {readOnly}
+        state={detail.approval?.state}
+        changesNote={detail.approval?.note}
         onwrite={(write, kind) => onwrite(write, kind)}
       />
     {:else if card === "signoff" && detail.signoff}

@@ -37,6 +37,8 @@ export const rejectKey = (id: string) => `r:${id}`;
 export const answerKey = (id: string) => `a:${id}`;
 /** The unsent "Request changes" text of a design review. */
 export const changesKey = (id: string) => `c:${id}`;
+/** The unsent "What should change?" text of an approval sent back to the agent. */
+export const reviseKey = (id: string) => `v:${id}`;
 /** The unsent text of the detail view's comment box. */
 export const commentKey = (id: string) => `m:${id}`;
 /** What "Approve mock" posts as the answer. */
@@ -60,6 +62,8 @@ export class IssueActions {
   rejectOpen = $state<string | null>(null);
   /** The issue whose "Request changes" text form is open, if any. */
   changesOpen = $state<string | null>(null);
+  /** The approval whose "What should change?" form is open, if any. */
+  reviseOpen = $state<string | null>(null);
   /** The issue whose Defer choice (until when, why) is open, if any. */
   deferOpen = $state<string | null>(null);
   private drafts = $state.raw<Readonly<Record<string, string>>>({});
@@ -184,6 +188,21 @@ export class IssueActions {
   }
 
   /**
+   * Sends a bead that waits for approval back to the agent with a note of what to change (bd approval
+   * --revise). The note is required: blank is not sent. The draft and the form go on success.
+   */
+  async reviseBead(id: string, note: string): Promise<boolean> {
+    const text = note.trim();
+    if (text === "") return false;
+    const ok = await this.run(id, () => this.env.client.postApproval(id, { changes: true, note: text }), () => `Sent ${id} back for changes`);
+    if (ok) {
+      this.dropDrafts(reviseKey(id));
+      if (this.reviseOpen === id) this.reviseOpen = null;
+    }
+    return ok;
+  }
+
+  /**
    * Approves several beads with one request. Resolves with the server's per-id result (some ids may
    * have failed: `onFailed` is called for each of those), or null when nothing was sent or the whole
    * request failed (`onFailed` is then called for every id). Every id counts as busy meanwhile.
@@ -300,12 +319,23 @@ export class IssueActions {
     this.disputeOpen = null;
   }
 
+  /** Opening the rejection form or the request-changes form closes the other: one at a time. */
   openReject(id: string): void {
     this.rejectOpen = id;
+    this.reviseOpen = null;
   }
 
   closeReject(): void {
     this.rejectOpen = null;
+  }
+
+  openRevise(id: string): void {
+    this.reviseOpen = id;
+    this.rejectOpen = null;
+  }
+
+  closeRevise(): void {
+    this.reviseOpen = null;
   }
 
   openDefer(id: string): void {

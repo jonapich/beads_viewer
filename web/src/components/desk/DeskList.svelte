@@ -97,7 +97,7 @@
         </span>
       {:else if r.kind === "approval"}
         <span class="gl">
-          {#if out}<span class="mark" data-outcome={out.kind} aria-hidden="true">{out.kind === "rejected" ? "✕" : "✓"}</span>{:else if r.issueType}<TypeIcon type={r.issueType} />{/if}
+          {#if out}<span class="mark" data-outcome={out.kind} aria-hidden="true">{out.kind === "rejected" ? "✕" : out.kind === "changes" ? "↩" : "✓"}</span>{:else if r.issueType}<TypeIcon type={r.issueType} />{/if}
         </span>
       {:else if out}
         <span class="mark" data-outcome={out.kind} aria-hidden="true">✓</span>
@@ -113,6 +113,8 @@
         <span class="tag" data-outcome={out.kind} title={isSaving ? "Saving…" : undefined}>{OUTCOME_LABEL[out.kind]}</span>
       {:else if err !== undefined}
         <span class="tag err" title={err}>Not saved</span>
+      {:else if r.kind === "approval" && r.waiting}
+        <span class="tag chg">Changes requested</span>
       {:else if r.kind === "signoff"}
         {#if r.noNote}<span class="tag warn">No sign-off note</span>{/if}
       {:else if r.ready && !judgeTab}
@@ -123,7 +125,9 @@
       <span class="pp"><PriorityPill priority={r.priority} /></span>
       {#if r.kind !== "approval"}<span class="age">{r.at ? relTime(r.at, now) : ""}</span>{/if}
     </span>
-    {#if r.kind === "approval"}
+    {#if r.kind === "approval" && r.waiting && !out}
+      <span class="l2">{r.waitingOn ?? ""}{r.waitingOn && r.waitAt ? " · " : ""}{r.waitAt ? relTime(r.waitAt, now) : ""}</span>
+    {:else if r.kind === "approval"}
       <span class="l2">{r.createdBy ? `by ${r.createdBy}` : ""}{r.createdBy && r.at ? " · " : ""}{r.at ? relTime(r.at, now) : ""}</span>
     {:else if out?.note}
       <span class="l2">Answered: {out.note}</span>
@@ -361,6 +365,10 @@
   .mark[data-outcome="rejected"] {
     color: var(--danger);
   }
+  /* Sent back to the agent: the ball is with the agent, so accent, not success or danger. */
+  .mark[data-outcome="changes"] {
+    color: var(--accent);
+  }
   .id {
     flex: none;
     width: 104px;
@@ -394,6 +402,12 @@
   .tag[data-outcome="approved"] {
     background: var(--success-subtle);
     color: var(--success);
+    border-color: transparent;
+  }
+  .tag.chg,
+  .tag[data-outcome="changes"] {
+    background: var(--accent-subtle);
+    color: var(--accent);
     border-color: transparent;
   }
   .tag.warn {

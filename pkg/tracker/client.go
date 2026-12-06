@@ -327,6 +327,35 @@ func (c *Client) approvalOps(approve bool, note string) []op {
 	return ops
 }
 
+// ReviseApproval sends an open bead back to the agent with a note of what to
+// change (beads-cij): the bead keeps needs-approval and gets metadata
+// approval=changes_requested.
+//
+// On bd it runs `bd approval --json --revise --note=<note>`, which also posts the
+// note as a comment of kind user. A tracker without `approval` (br, or a bd
+// older than --revise's command) gets the equivalent sequence: a plain comment
+// (br has no --kind), then the label and the metadata approval,
+// approval_at/approval_by and approval_note. An older bd that has `approval` but
+// not --revise answers "unknown flag", which does not trigger that fallback.
+func (c *Client) ReviseApproval(ctx context.Context, note string) (Result, error) {
+	return c.write(ctx, c.reviseOps(note))
+}
+
+func (c *Client) reviseOps(note string) []op {
+	ops := []op{
+		commentOp(note),
+		{args: []string{"update", "--json", "--add-label=" + agentdesk.LabelNeedsApproval,
+			"--set-metadata=" + agentdesk.ApprovalMetaKey + "=" + agentdesk.ApprovalChangesRequested,
+			"--set-metadata=approval_at=" + time.Now().UTC().Format(time.RFC3339),
+			"--set-metadata=approval_by=" + approvalBy,
+			"--set-metadata=approval_note=" + note}},
+	}
+	if c.origin.Tracker == "bd" {
+		ops = []op{{args: []string{"approval", "--json", "--revise", "--note=" + note}, fallback: ops}}
+	}
+	return ops
+}
+
 // Update saves diff to the client's issue after an optimistic conflict check:
 // it re-reads the issue through the tracker and returns ErrConflict when it no
 // longer matches the issue the client was built from. This is not an atomic

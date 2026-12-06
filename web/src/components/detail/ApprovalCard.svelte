@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { rejectKey, type IssueActions } from "../../lib/issues/actions.svelte";
+  import { rejectKey, reviseKey, type IssueActions } from "../../lib/issues/actions.svelte";
   import { MAX_TEXT, READ_ONLY_TITLE, tooLong } from "../../lib/issues/writes";
   import NeedsCard from "./NeedsCard.svelte";
 
@@ -10,29 +10,60 @@
     busy?: boolean;
     /** The tracker (or this issue) takes no writes. */
     readOnly: boolean;
+    /** The bead was sent back to the agent ("changes_requested"); anything else is awaiting approval. */
+    state?: string;
+    /** For a bead sent back: what the user asked to change. */
+    changesNote?: string;
     /** Hands a started write to the page, which keeps focus, advances and shows the "done" note once it landed. */
-    onwrite: (write: Promise<boolean>, kind: "approved" | "rejected") => void;
+    onwrite: (write: Promise<boolean>, kind: "approved" | "rejected" | "changes") => void;
   }
 
-  let { id, actions, readOnly, busy: busyProp, onwrite }: Props = $props();
+  let { id, actions, readOnly, busy: busyProp, state = "pending", changesNote = "", onwrite }: Props = $props();
 
   const busy = $derived(busyProp ?? actions.isBusy(id));
   const inert = $derived(busy || readOnly);
+  const back = $derived(state === "changes_requested");
   const open = $derived(actions.rejectOpen === id);
   const note = $derived(actions.getDraft(rejectKey(id)));
   const long = $derived(tooLong(note));
+  const reviseOpen = $derived(actions.reviseOpen === id);
+  const revision = $derived(actions.getDraft(reviseKey(id)));
+  const revisionBlank = $derived(revision.trim() === "");
+  const revisionLong = $derived(tooLong(revision));
 </script>
 
 <NeedsCard tone="pinned" label="Approval">
-  {#snippet title()}Awaiting your approval{/snippet}
+  {#snippet title()}{back ? "Changes requested" : "Awaiting your approval"}{/snippet}
 
   <div class="ap" data-issue={id}>
-    <p class="hint">An agent filed this bead and will not start it until you approve it.</p>
-    {#if !open}
+    {#if back && changesNote}<blockquote class="quote" data-changes-note>{changesNote}</blockquote>{/if}
+    {#if reviseOpen}
+      <textarea
+        id="revise-note-{id}"
+        class="ta"
+        rows="4"
+        maxlength={MAX_TEXT}
+        placeholder="What should the agent change before you approve it?"
+        aria-label="What should change?"
+        disabled={inert}
+        aria-invalid={revisionLong ? "true" : undefined}
+        aria-describedby={revisionLong ? `revise-long-${id}` : undefined}
+        value={revision}
+        oninput={(e) => actions.setDraft(reviseKey(id), e.currentTarget.value)}
+      ></textarea>
+      {#if revisionLong}<p class="warn" id="revise-long-{id}" role="alert">Too long: the text can be at most {MAX_TEXT} bytes.</p>{/if}
+      <div class="acts">
+        <button type="button" class="btn primary" disabled={inert || revisionBlank || revisionLong} title={readOnly ? READ_ONLY_TITLE : ""} onclick={() => onwrite(actions.reviseBead(id, revision), "changes")}>
+          {busy ? "Saving…" : "Send back"}
+        </button>
+        <button type="button" class="btn" disabled={busy} onclick={() => actions.closeRevise()}>Cancel</button>
+      </div>
+    {:else if !open}
       <div class="acts">
         <button type="button" class="btn primary" disabled={inert} title={readOnly ? READ_ONLY_TITLE : ""} onclick={() => onwrite(actions.approveBead(id), "approved")}>
           {busy ? "Saving…" : "Approve"}
         </button>
+        <button type="button" class="btn" disabled={inert} title={readOnly ? READ_ONLY_TITLE : ""} onclick={() => actions.openRevise(id)}>Request changes…</button>
         <button type="button" class="btn ghost-danger" disabled={inert} title={readOnly ? READ_ONLY_TITLE : ""} onclick={() => actions.openReject(id)}>Reject</button>
       </div>
     {:else}
@@ -56,7 +87,6 @@
         <button type="button" class="btn" disabled={busy} onclick={() => actions.closeReject()}>Cancel</button>
       </div>
     {/if}
-    <p class="faint">Rejecting closes the bead; reopen it to undo.</p>
   </div>
 </NeedsCard>
 
@@ -64,15 +94,14 @@
   .ap {
     margin-top: 8px;
   }
-  .hint {
-    margin: 0 0 8px;
+  .quote {
+    margin: 0 0 var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-left: 3px solid var(--border-strong);
+    background: var(--bg-subtle);
     font-size: var(--text-sm);
-    color: var(--text-muted);
-  }
-  .faint {
-    margin: 8px 0 0;
-    font-size: var(--text-sm);
-    color: var(--text-faint);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .acts {
     display: flex;

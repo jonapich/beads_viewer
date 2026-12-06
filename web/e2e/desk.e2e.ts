@@ -457,7 +457,60 @@ test.describe("agent desk", () => {
     await expect(pane.getByRole("button", { name: "Show all" })).toHaveCount(0);
     await expect(pane.getByRole("button", { name: "Approve", exact: true })).toBeEnabled();
     await expect(pane.getByRole("button", { name: "Skip" })).toBeVisible();
-    await expect(pane.getByText("Rejecting closes the bead; reopen it to undo.")).toBeVisible();
+    // The block is the title and the buttons, in this order, and nothing else.
+    const block = pane.locator("[data-needs=\"Approval\"]");
+    await expect(block).toContainText("Awaiting your approval");
+    await expect(block.getByRole("button")).toHaveText(["Approve", "Request changes…", "Reject"]);
+    await expect(pane.getByText("An agent filed this bead")).toHaveCount(0);
+    await expect(pane.getByText("Rejecting closes the bead")).toHaveCount(0);
+  });
+
+  test("Approval: Request changes sends the note to the agent, keeps the bead out of ready and moves it to Waiting", async ({ page, rw, tracker }) => {
+    const { apRevise } = tracker.ids;
+    const before = await badgeTotal(page, rw.base);
+    await page.goto(`${rw.base}/desk?tab=approval&id=${apRevise}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", apRevise);
+
+    await pane.getByRole("button", { name: /^Request changes/ }).click();
+    const note = pane.getByLabel("What should change?");
+    const send = pane.getByRole("button", { name: "Send back" });
+    await expect(send).toBeDisabled(); // a blank note is not sent
+    await note.fill("split the API part into its own bead");
+    await pane.getByRole("button", { name: "Cancel" }).click();
+    await expect(note).toHaveCount(0);
+    expect(tracker.show(apRevise).labels).toContain("needs-approval"); // nothing was sent
+    await pane.getByRole("button", { name: /^Request changes/ }).click();
+    await expect(note).toHaveValue("split the API part into its own bead");
+
+    const post = writeResponse(page, "POST", apRevise, "/approval");
+    await send.click();
+    const row = page.locator(`[data-row="${apRevise}"]`);
+    await expect(row).toContainText("Changes requested");
+    expect((await post).status()).toBe(200);
+
+    // The bead keeps the gate label, carries the state, and the note is a comment of kind user.
+    expect(tracker.show(apRevise).labels).toContain("needs-approval");
+    const shown = tracker.json<Array<{ metadata?: Record<string, string> }>>("show", apRevise, "--json")[0];
+    expect(shown?.metadata?.approval).toBe("changes_requested");
+    expect(shown?.metadata?.approval_note).toBe("split the API part into its own bead");
+    const last = tracker.json<{ data?: unknown }>("comments", apRevise, "--kind", "user", "--last", "--json");
+    expect(JSON.stringify(last)).toContain("split the API part into its own bead");
+
+    // It left the count of what waits for the user, and now sits in the Waiting section of the tab.
+    await expect(deskLink(page).locator(".badge")).toHaveText(String(before - 1));
+    const waiting = page.locator("[data-desk-list]").getByRole("button", { name: /^Waiting/ });
+    await expect(waiting).toBeVisible();
+    await waiting.click();
+    const waitingRow = page.locator(`[data-row="${apRevise}"]`);
+    await expect(waitingRow).toContainText("split the API part into its own bead");
+
+    // Opening it shows the state and the note, and it can still be approved or rejected.
+    await waitingRow.click();
+    await expect(pane).toContainText("Changes requested");
+    await expect(pane.locator("[data-changes-note]")).toHaveText("split the API part into its own bead");
+    await expect(pane.getByRole("button", { name: "Approve", exact: true })).toBeEnabled();
+    await expect(pane.getByRole("button", { name: "Reject", exact: true })).toBeEnabled();
   });
 
   test("Approval: Skip moves to the next row without a write", async ({ page, rw, tracker: { ids } }) => {

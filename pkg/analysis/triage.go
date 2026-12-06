@@ -35,6 +35,18 @@ func isActionableStatus(status model.Status) bool {
 	return status == model.StatusOpen || status == model.StatusInProgress
 }
 
+// sentBackForChanges reports whether the user sent the issue back to the agent
+// with requested changes (bd approval --revise): it still carries needs-approval,
+// and metadata approval is changes_requested. A string literal rather than
+// agentdesk.ApprovalChangesRequested, which this package does not import.
+func sentBackForChanges(issue *model.Issue) bool {
+	if issue == nil || !issue.HasLabel(model.LabelNeedsApproval) {
+		return false
+	}
+	s, _ := issue.MetadataMap()["approval"].(string)
+	return s == "changes_requested"
+}
+
 // isWithheldIssue reports whether an issue is parked via Pinned, Ephemeral, or
 // IsTemplate metadata flags, or waits for the user's approval (the needs-approval
 // label, which bd ready excludes too), and must therefore be withheld from
@@ -2071,6 +2083,8 @@ func GenerateTriageReasons(ctx TriageReasonContext) TriageReasons {
 			actionHint = "Pinned issue - do not claim"
 		case ctx.Issue.IsTemplate:
 			actionHint = "Template issue - do not claim"
+		case sentBackForChanges(ctx.Issue):
+			actionHint = "Changes requested by the user - revise it, then bd approval <id> --request"
 		case ctx.Issue.HasLabel(model.LabelNeedsApproval):
 			actionHint = "Waiting for the user's approval - do not claim"
 		default:
@@ -2195,6 +2209,8 @@ func GenerateTriageReasons(ctx TriageReasonContext) TriageReasons {
 			reasons = append(reasons, "📌 Pinned issue - not claimable work")
 		case ctx.Issue.IsTemplate:
 			reasons = append(reasons, "📋 Template issue - not claimable work")
+		case sentBackForChanges(ctx.Issue):
+			reasons = append(reasons, "↩️ Changes requested by the user - revise it, then bd approval <id> --request")
 		case ctx.Issue.HasLabel(model.LabelNeedsApproval):
 			reasons = append(reasons, "🛑 Waiting for the user's approval - not claimable work")
 		default:

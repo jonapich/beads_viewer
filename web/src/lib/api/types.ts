@@ -353,7 +353,7 @@ export interface ApprovalItem {
   /** An RFC 3339 instant. */
   created_at: string;
   created_by?: string;
-  /** "pending" | "approved" | "rejected" */
+  /** "pending" | "changes_requested" (the user sent it back to the agent) */
   state: string;
   links?: Link[];
   /** The user set the bead aside (bd defer, or a defer_until in the future); absent when it is not deferred. */
@@ -362,6 +362,10 @@ export interface ApprovalItem {
   defer_until?: string;
   /** For a deferred bead: the reason the user gave. */
   defer_reason?: string;
+  /** With state "changes_requested": what the user asked to change (the approval note). */
+  changes_note?: string;
+  /** With state "changes_requested": when the user asked (RFC 3339). */
+  changes_at?: string;
 }
 
 export interface ApprovalGroup {
@@ -371,18 +375,20 @@ export interface ApprovalGroup {
   items: ApprovalItem[];
 }
 
-/** GET /api/v1/approval: open beads pending approval, grouped by epic. */
+/** GET /api/v1/approval: open beads pending approval, and those sent back for changes, grouped by epic. */
 export interface ApprovalResponse {
-  /** Every item, the deferred ones included. */
+  /** The pending items, the deferred ones included (not the ones sent back for changes). */
   total: number;
   /** How many of them are deferred; absent when there are none. */
   deferred?: number;
+  /** How many items are in state "changes_requested" (listed after the pending ones, counted in neither total nor deferred); absent when there are none. */
+  changes_requested?: number;
   groups: ApprovalGroup[];
 }
 
 /** The approval state of one bead (pkg/agentdesk ApprovalRecord); IssueDetail.approval. */
 export interface ApprovalRecord {
-  /** "pending" | "approved" | "rejected" */
+  /** "pending" | "changes_requested" | "approved" | "rejected" */
   state: string;
   at?: string;
   by?: string;
@@ -971,13 +977,22 @@ export interface SignoffRequest {
   note?: string;
 }
 
-/** Body of POST /api/v1/issues/{id}/approval (pkg/api/dto.go ApprovalRequest). */
-export interface ApprovalRequest {
-  /** Required: true approves, false rejects and closes the bead. */
-  approve: boolean;
-  /** Optional. With a rejection it is the reason (the close reason); with an approval a remark. At most 10000 bytes. */
-  note?: string;
-}
+/**
+ * Body of POST /api/v1/issues/{id}/approval (pkg/api/dto.go ApprovalRequest): an approval or rejection,
+ * or `changes: true`, which sends the bead back to the agent (without `approve`).
+ */
+export type ApprovalRequest =
+  | {
+      /** Required: true approves, false rejects and closes the bead. */
+      approve: boolean;
+      /** Optional. With a rejection it is the reason (the close reason); with an approval a remark. At most 10000 bytes. */
+      note?: string;
+    }
+  | {
+      changes: true;
+      /** Required: what the agent should change. At most 10000 bytes. */
+      note: string;
+    };
 
 /** Body of POST /api/v1/approval/approve (pkg/api/dto.go ApproveAllRequest): one to 100 ids. */
 export interface ApproveAllRequest {

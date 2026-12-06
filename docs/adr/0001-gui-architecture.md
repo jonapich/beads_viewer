@@ -18,8 +18,9 @@ Ground rules from the epic:
   agent-question answers, priority, the close-candidate triage toggle, and the
   `O` field editor.
   - Approval approve/reject (`POST /api/v1/issues/{id}/approval` and the bulk
-    `POST /api/v1/approval/approve`) was added at the user's request (beads-c3r),
-    an explicit exception to "parity only": the TUI has no such write.
+    `POST /api/v1/approval/approve`, beads-c3r) and request changes (the same
+    endpoint with `changes`, beads-cij) were added at the user's request, an
+    explicit exception to "parity only": the TUI has no such write.
   - The glossary (`GET /api/v1/glossary`, and the term highlighting built on it)
     is a new feature at the user's request (beads-xwk), not TUI parity.
 - No graph view.

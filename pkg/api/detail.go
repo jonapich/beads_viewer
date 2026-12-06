@@ -364,7 +364,7 @@ func (s *server) handleApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	writeView(w, r, v, func() any {
 		built := agentdesk.BuildApprovalsAt(v.Snap.Issues, s.deskNow(v))
-		out := ApprovalResponse{Total: built.Total, Deferred: built.Deferred, Groups: built.Groups}
+		out := ApprovalResponse{Total: built.Total, Deferred: built.Deferred, ChangesRequested: built.ChangesRequested, Groups: built.Groups}
 		if out.Groups == nil {
 			out.Groups = []agentdesk.ApprovalGroup{}
 		}

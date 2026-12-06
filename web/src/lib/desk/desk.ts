@@ -191,22 +191,29 @@ export function approvalGroups(resp: ApprovalResponse): DeskGroup[] {
   return resp.groups.map((g) => ({
     epic: g.epic,
     ...(g.epic_title ? { title: g.epic_title } : {}),
-    rows: g.items.map((it) => ({
-      id: it.id,
-      title: it.title,
-      kind: "approval" as const,
-      priority: it.priority,
-      ready: false,
-      waiting: false,
-      ...(it.deferred ? { deferred: true } : {}),
-      ...(it.deferred && it.defer_until ? { deferUntil: it.defer_until } : {}),
-      ...(it.deferred && it.defer_reason ? { deferReason: it.defer_reason } : {}),
-      links: it.links?.length ?? 0,
-      at: it.created_at,
-      issueType: it.issue_type,
-      ...(it.created_by ? { createdBy: it.created_by } : {}),
-      noNote: false,
-    })),
+    rows: g.items.map((it): DeskRow => {
+      // Sent back to the agent: the ball is with the agent, so the row waits (unless the user set it aside).
+      const back = it.state === "changes_requested" && !it.deferred;
+      return {
+        id: it.id,
+        title: it.title,
+        kind: "approval" as const,
+        priority: it.priority,
+        ready: false,
+        waiting: back,
+        ...(it.deferred ? { deferred: true } : {}),
+        ...(it.deferred && it.defer_until ? { deferUntil: it.defer_until } : {}),
+        ...(it.deferred && it.defer_reason ? { deferReason: it.defer_reason } : {}),
+        ...(back && it.changes_note ? { waitingOn: it.changes_note } : {}),
+        ...(back && it.changes_at ? { waitAt: it.changes_at } : {}),
+        ...(back ? { waitKind: "changes" } : {}),
+        links: it.links?.length ?? 0,
+        at: it.created_at,
+        issueType: it.issue_type,
+        ...(it.created_by ? { createdBy: it.created_by } : {}),
+        noNote: false,
+      };
+    }),
   }));
 }
 
@@ -214,7 +221,7 @@ export function approvalGroups(resp: ApprovalResponse): DeskGroup[] {
 export const LINGER_MS = 2000;
 
 /** What happened to a row this visit: the user did it here, or it left the list without a write from this desk. */
-export type OutcomeKind = "answered" | "approved" | "disputed" | "rejected" | "deferred" | "elsewhere";
+export type OutcomeKind = "answered" | "approved" | "disputed" | "rejected" | "deferred" | "changes" | "elsewhere";
 export interface Outcome {
   kind: OutcomeKind;
   /** For an answer: what was posted, as "(b) keep the cart". */
@@ -228,6 +235,7 @@ export const OUTCOME_LABEL: Record<OutcomeKind, string> = {
   disputed: "Disputed",
   rejected: "Rejected",
   deferred: "Deferred",
+  changes: "Changes requested",
   elsewhere: "Handled elsewhere",
 };
 

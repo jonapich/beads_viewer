@@ -22,7 +22,7 @@ import (
 // The write endpoints (beads-c2o.19), one per quick action the TUI has:
 //
 //	POST   /api/v1/issues/{id}/signoff                {approve, note}
-//	POST   /api/v1/issues/{id}/approval               {approve, note}
+//	POST   /api/v1/issues/{id}/approval               {approve, note} or {changes, note}
 //	POST   /api/v1/approval/approve                   {ids}
 //	POST   /api/v1/issues/{id}/answer                 {option, text, changes}
 //	POST   /api/v1/issues/{id}/comments               {text}
@@ -67,6 +67,7 @@ const (
 type issueWriter interface {
 	Signoff(ctx context.Context, approve bool, note string) (tracker.Result, error)
 	Approval(ctx context.Context, approve bool, note string) (tracker.Result, error)
+	ReviseApproval(ctx context.Context, note string) (tracker.Result, error)
 	AnswerQuestion(ctx context.Context, text, removeLabel string) (tracker.Result, error)
 	RequestChanges(ctx context.Context, text string) (tracker.Result, error)
 	AddUserComment(ctx context.Context, text string) (tracker.Result, error)
@@ -136,7 +137,7 @@ type writeRequest struct {
 	note     string
 	option   string
 	text     string
-	changes  bool // answer: a design review's "request changes" (a user comment, the label stays)
+	changes  bool // answer: a design review's "request changes" (a user comment, the label stays); approval: send the bead back to the agent with note
 	priority int
 	labelOn  bool   // close-candidate: PUT adds, DELETE removes
 	until    string // defer: what bd takes for --until; "" defers with no date
@@ -187,7 +188,7 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 			return
 		}
 	case subApproval:
-		if closedLike(issue.Status) || agentdesk.ApprovalState(*issue) != agentdesk.ApprovalPending {
+		if closedLike(issue.Status) || !agentdesk.ApprovalHeld(agentdesk.ApprovalState(*issue)) {
 			writeError(w, http.StatusConflict, "conflict", id+" is no longer awaiting approval")
 			return
 		}
@@ -259,7 +260,11 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 	case subSignoff:
 		res, err = wr.Signoff(wctx, req.approve, req.note)
 	case subApproval:
-		res, err = wr.Approval(wctx, req.approve, req.note)
+		if req.changes {
+			res, err = wr.ReviseApproval(wctx, req.note)
+		} else {
+			res, err = wr.Approval(wctx, req.approve, req.note)
+		}
 	case subAnswer:
 		if req.changes {
 			res, err = wr.RequestChanges(wctx, req.text)
@@ -577,6 +582,20 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 			return bad("a dispute needs a note")
 		}
 	case subApproval:
+		if approval.Changes {
+			if approval.Approve != nil {
+				return bad("a change request takes no approve")
+			}
+			if msg := checkText("note", approval.Note); msg != "" {
+				return bad(msg)
+			}
+			req.note = strings.TrimSpace(approval.Note)
+			if req.note == "" {
+				return bad("a change request needs a note")
+			}
+			req.changes = true
+			break
+		}
 		if approval.Approve == nil {
 			return bad("approve is required")
 		}
