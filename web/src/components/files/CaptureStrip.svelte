@@ -46,7 +46,7 @@
         {@render note(i)}
         <span class="nm">{baseName(c)}</span>
       {:else if stat.status === "ok" && stat.url && !broken[c] && (stat.kind === "image" || stat.kind === "video")}
-        <Thumb {stat} alt={baseName(c)} {size} onerror={() => (broken[c] = true)} />
+        <Thumb {stat} alt={baseName(c)} {size} note={notes?.[i]} onerror={() => (broken[c] = true)} />
         {@render note(i)}
         <span class="nm" title={stat.abs}>{baseName(c)}<RevealButton abs={stat.abs ?? ""} /></span>
       {:else if stat.status === "ok" && stat.url && !broken[c]}

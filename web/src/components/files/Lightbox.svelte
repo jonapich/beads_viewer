@@ -37,6 +37,10 @@
         {/if}
       {/key}
     </div>
+    {#if item.note}
+      <!-- The link's note: shown in full, scrolls when long. Keyed so each capture starts at the top. -->
+      {#key lightbox.index}<p class="caption">{item.note}</p>{/key}
+    {/if}
     <div class="foot">
       <button type="button" class="b" aria-label="Previous image" disabled={!many} onclick={() => stepLightbox(-1)}>‹</button>
       <button type="button" class="b" aria-label="Next image" disabled={!many} onclick={() => stepLightbox(1)}>›</button>
@@ -90,6 +94,20 @@
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
+  }
+  /* Under the picture, above the footer. Never clamped: it wraps, and scrolls past a quarter of the height. */
+  .caption {
+    flex: none;
+    max-height: 25vh;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    border-top: 1px solid var(--border);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+    color: var(--text);
   }
   .foot {
     flex: none;

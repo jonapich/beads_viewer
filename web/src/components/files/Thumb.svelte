@@ -10,8 +10,10 @@
     onerror: () => void;
     /** inline: up to 320x200 in text; tile: 144x96 captures; compact: 96x64 (the drawer). */
     size?: "inline" | "tile" | "compact";
+    /** The link's note, shown as the caption in the enlarged view. */
+    note?: string;
   }
-  let { stat, alt, onerror, size = "inline" }: Props = $props();
+  let { stat, alt, onerror, size = "inline", note }: Props = $props();
 
   const video = $derived(stat.kind === "video");
 
@@ -32,6 +34,7 @@
   data-lb-kind={stat.kind}
   data-lb-abs={stat.abs}
   data-lb-alt={alt}
+  data-lb-note={note || undefined}
   onclick={click}
 >
   {#if video}

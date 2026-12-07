@@ -21,6 +21,24 @@ describe("lightbox items", () => {
     expect(itemFrom(el("v", { lbKind: "video" }))?.kind).toBe("video");
   });
 
+  it("carries the link note as the caption, and none when it is missing or blank", () => {
+    expect(itemFrom(el("u", { lbNote: "Cart page, empty state" }))?.note).toBe("Cart page, empty state");
+    expect(itemFrom(el("u"))).not.toHaveProperty("note");
+    expect(itemFrom(el("u", { lbNote: "   " }))).not.toHaveProperty("note");
+  });
+
+  it("keeps each capture's note with its item through the group and the stepping", () => {
+    const [a, b, c] = [el("a", { lbNote: "first" }), el("b"), el("c", { lbNote: "third" })];
+    const g = groupOf(b, [a, b, c]);
+    expect(g.items.map((i) => i.note)).toEqual(["first", undefined, "third"]);
+    openLightbox(g.items, g.index);
+    expect(lightbox.items[lightbox.index]?.note).toBeUndefined();
+    stepLightbox(1);
+    expect(lightbox.items[lightbox.index]?.note).toBe("third");
+    stepLightbox(1);
+    expect(lightbox.items[lightbox.index]?.note).toBe("first");
+  });
+
   it("ignores an element with no url or an unknown kind", () => {
     expect(itemFrom(el("", {}))).toBeNull();
     expect(itemFrom(el("u", { lbKind: "pdf" }))).toBeNull();

@@ -11,6 +11,8 @@ export interface LightboxItem {
   abs: string;
   kind: "image" | "video";
   alt: string;
+  /** The caption shown under the image: a typed link's note. Absent when there is none. */
+  note?: string;
 }
 
 export const lightbox = $state({
@@ -32,7 +34,10 @@ export function itemFrom(el: LightboxSource): LightboxItem | null {
   const kind = d["lbKind"];
   if (!d["lbUrl"] || (kind !== "image" && kind !== "video")) return null;
   const abs = d["lbAbs"] ?? "";
-  return { url: d["lbUrl"], name: d["lbName"] ?? (abs.split(/[\\/]/).pop() || d["lbUrl"]), abs, kind, alt: d["lbAlt"] ?? "" };
+  const item: LightboxItem = { url: d["lbUrl"], name: d["lbName"] ?? (abs.split(/[\\/]/).pop() || d["lbUrl"]), abs, kind, alt: d["lbAlt"] ?? "" };
+  const note = d["lbNote"]?.trim();
+  if (note) item.note = note;
+  return item;
 }
 
 /** The group of an opener: its siblings in the same container, in order, and the opener's place among them. */
