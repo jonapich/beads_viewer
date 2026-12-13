@@ -581,7 +581,9 @@ func TestSnapshotBuilder_Simple(t *testing.T) {
 	}
 
 	builder := NewSnapshotBuilder(issues)
-	snapshot := builder.Build()
+	stats := builder.analyzer.AnalyzeAsync(context.Background())
+	stats.WaitForPhase2()
+	snapshot := builder.WithAnalysis(stats).Build()
 
 	if snapshot == nil {
 		t.Fatal("Build returned nil snapshot")
@@ -614,8 +616,13 @@ func TestSnapshotBuilder_Simple(t *testing.T) {
 	if snapshot.Analysis == nil {
 		t.Error("Analysis should not be nil")
 	}
-	if snapshot.GetInsights().Stats != snapshot.Analysis {
-		t.Error("Insights.Stats should reference Analysis")
+	// Insights rank the open issues only (622abd4c): with a closed issue in the
+	// graph, Insights.Stats is the open-issue graph's stats, memoized on the
+	// analyzer, not the full-graph Analysis. The builder is given Analysis with
+	// phase 2 already complete: OpenGraphStats returns the full stats while phase
+	// 2 is still running, so the async default made this assertion a race.
+	if want := snapshot.Analyzer.OpenGraphStats(snapshot.Analysis); snapshot.GetInsights().Stats != want {
+		t.Error("Insights.Stats should be the analyzer's open-graph stats")
 	}
 
 	if snapshot.CreatedAt.IsZero() {
