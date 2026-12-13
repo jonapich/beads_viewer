@@ -114,6 +114,8 @@
       {:else if err !== undefined}
         <span class="tag err" title={err}>Not saved</span>
       {:else if r.kind === "approval" && r.waiting}
+        <!-- Sent back to wait for an artifact (bd approval --revise --wait-on): the kind it waits on. -->
+        {#if r.waitKind && r.waitKind !== "changes"}<span class="wk" data-wait={r.waitKind}>{r.waitKind}</span>{/if}
         <span class="tag chg">Changes requested</span>
       {:else if r.kind === "signoff"}
         {#if r.noNote}<span class="tag warn">No sign-off note</span>{/if}

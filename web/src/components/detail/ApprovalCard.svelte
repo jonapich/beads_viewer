@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { rejectKey, reviseKey, type IssueActions } from "../../lib/issues/actions.svelte";
-  import { MAX_TEXT, READ_ONLY_TITLE, tooLong } from "../../lib/issues/writes";
+  import type { Wait, WaitOnKind } from "../../lib/api/types";
+  import { withArticle } from "../../lib/desk/desk";
+  import { rejectKey, reviseKey, reviseWaitKey, type IssueActions } from "../../lib/issues/actions.svelte";
+  import { MAX_TEXT, READ_ONLY_TITLE, WAIT_ON_KINDS, tooLong } from "../../lib/issues/writes";
   import NeedsCard from "./NeedsCard.svelte";
 
   interface Props {
@@ -14,11 +16,13 @@
     state?: string;
     /** For a bead sent back: what the user asked to change. */
     changesNote?: string;
+    /** For a bead sent back: the artifact it waits on, when it has a wait. */
+    wait?: Pick<Wait, "on" | "note">;
     /** Hands a started write to the page, which keeps focus, advances and shows the "done" note once it landed. */
     onwrite: (write: Promise<boolean>, kind: "approved" | "rejected" | "changes") => void;
   }
 
-  let { id, actions, readOnly, busy: busyProp, state = "pending", changesNote = "", onwrite }: Props = $props();
+  let { id, actions, readOnly, busy: busyProp, state = "pending", changesNote = "", wait, onwrite }: Props = $props();
 
   const busy = $derived(busyProp ?? actions.isBusy(id));
   const inert = $derived(busy || readOnly);
@@ -30,6 +34,10 @@
   const revision = $derived(actions.getDraft(reviseKey(id)));
   const revisionBlank = $derived(revision.trim() === "");
   const revisionLong = $derived(tooLong(revision));
+  // "" is "Nothing": a plain change request.
+  const waitChoice = $derived(actions.getDraft(reviseWaitKey(id)));
+  const waitOn = $derived(WAIT_ON_KINDS.find((k) => k === waitChoice));
+  const waitNote = $derived((wait?.note ?? "").trim().replace(/[.\s]+$/, ""));
 </script>
 
 <NeedsCard tone="pinned" label="Approval">
@@ -37,6 +45,9 @@
 
   <div class="ap" data-issue={id}>
     {#if back && changesNote}<blockquote class="quote" data-changes-note>{changesNote}</blockquote>{/if}
+    {#if back && wait}
+      <p class="waitline" data-wait>Waiting on {withArticle(wait.on)}{waitNote ? `: ${waitNote}` : ""}. It comes back to your queue when the agent links it.</p>
+    {/if}
     {#if reviseOpen}
       <textarea
         id="revise-note-{id}"
@@ -52,8 +63,21 @@
         oninput={(e) => actions.setDraft(reviseKey(id), e.currentTarget.value)}
       ></textarea>
       {#if revisionLong}<p class="warn" id="revise-long-{id}" role="alert">Too long: the text can be at most {MAX_TEXT} bytes.</p>{/if}
+      <fieldset class="wait" data-wait-choice disabled={inert}>
+        <legend class="lab">Before it comes back, wait for</legend>
+        <div class="pills">
+          <label class="pill" class:on={waitOn === undefined}>
+            <input type="radio" name="revise-wait-{id}" value="" checked={waitOn === undefined} onchange={() => actions.setDraft(reviseWaitKey(id), "")} />Nothing
+          </label>
+          {#each WAIT_ON_KINDS as kind (kind)}
+            <label class="pill" class:on={waitOn === kind}>
+              <input type="radio" name="revise-wait-{id}" value={kind} checked={waitOn === kind} onchange={() => actions.setDraft(reviseWaitKey(id), kind)} />{kind === "mock" ? "Mock" : kind === "capture" ? "Capture" : "Build"}
+            </label>
+          {/each}
+        </div>
+      </fieldset>
       <div class="acts">
-        <button type="button" class="btn primary" disabled={inert || revisionBlank || revisionLong} title={readOnly ? READ_ONLY_TITLE : ""} onclick={() => onwrite(actions.reviseBead(id, revision), "changes")}>
+        <button type="button" class="btn primary" disabled={inert || revisionBlank || revisionLong} title={readOnly ? READ_ONLY_TITLE : ""} onclick={() => onwrite(actions.reviseBead(id, revision, waitOn), "changes")}>
           {busy ? "Saving…" : "Send back"}
         </button>
         <button type="button" class="btn" disabled={busy} onclick={() => actions.closeRevise()}>Cancel</button>
@@ -102,6 +126,48 @@
     font-size: var(--text-sm);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .waitline {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+  .wait {
+    margin: 8px 0 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .wait .lab {
+    padding: 0;
+  }
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .pill.on {
+    border-color: var(--accent-strong);
+    background: var(--bg-subtle);
+  }
+  /* The radio stays in the page for assistive tech; the pill shows its state. */
+  .pill input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    margin: 0;
   }
   .acts {
     display: flex;

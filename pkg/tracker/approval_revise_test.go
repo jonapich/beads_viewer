@@ -47,14 +47,14 @@ func TestReviseApproval(t *testing.T) {
 
 	t.Run("bd is one native op", func(t *testing.T) {
 		fb := &fakeBackend{}
-		if _, err := newTestClient(t, "bd", "x.db", fb).ReviseApproval(context.Background(), note); err != nil {
+		if _, err := newTestClient(t, "bd", "x.db", fb).ReviseApproval(context.Background(), note, ""); err != nil {
 			t.Fatal(err)
 		}
 		check(t, fb, native)
 	})
 	t.Run("br comments, then marks", func(t *testing.T) {
 		fb := &fakeBackend{}
-		if _, err := newTestClient(t, "br", "x.db", fb).ReviseApproval(context.Background(), note); err != nil {
+		if _, err := newTestClient(t, "br", "x.db", fb).ReviseApproval(context.Background(), note, ""); err != nil {
 			t.Fatal(err)
 		}
 		check(t, fb, legacy...)
@@ -66,7 +66,7 @@ func TestReviseApproval(t *testing.T) {
 			}
 			return nil, "", nil
 		}}
-		if _, err := newTestClient(t, "bd", "x.db", fb).ReviseApproval(context.Background(), note); err != nil {
+		if _, err := newTestClient(t, "bd", "x.db", fb).ReviseApproval(context.Background(), note, ""); err != nil {
 			t.Fatal(err)
 		}
 		check(t, fb, append([][]string{native}, legacy...)...)
@@ -75,7 +75,7 @@ func TestReviseApproval(t *testing.T) {
 		fb := &fakeBackend{script: func(args []string) ([]byte, string, error) {
 			return nil, "bd: no such issue", &CommandError{Args: args, ExitCode: 1, Stderr: "bd: no such issue", Err: errors.New("exit status 1")}
 		}}
-		if _, err := newTestClient(t, "bd", "x.db", fb).ReviseApproval(context.Background(), note); err == nil {
+		if _, err := newTestClient(t, "bd", "x.db", fb).ReviseApproval(context.Background(), note, ""); err == nil {
 			t.Fatal("expected the error")
 		}
 		if got := fb.runs(); len(got) != 1 {

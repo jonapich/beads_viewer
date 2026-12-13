@@ -337,21 +337,38 @@ func (c *Client) approvalOps(approve bool, note string) []op {
 // (br has no --kind), then the label and the metadata approval,
 // approval_at/approval_by and approval_note. An older bd that has `approval` but
 // not --revise answers "unknown flag", which does not trigger that fallback.
-func (c *Client) ReviseApproval(ctx context.Context, note string) (Result, error) {
-	return c.write(ctx, c.reviseOps(note))
+//
+// waitOn, when not empty, is the link kind (mock, capture, build) the user waits
+// on before the bead returns to their queue (beads-zun.9). On bd it appends
+// `--wait-on=<kind>`: bd records the wait and puts the bead back to pending when
+// bd link add lands that kind. The fallback only records the wait metadata (wait,
+// wait_at, wait_by) without bd's approval_wait marker, so the bead shows as
+// waiting and the agent runs `bd approval --request` by hand, as before. A bd
+// without `approval --wait-on` answers "unknown flag" and does not fall back.
+func (c *Client) ReviseApproval(ctx context.Context, note, waitOn string) (Result, error) {
+	return c.write(ctx, c.reviseOps(note, waitOn))
 }
 
-func (c *Client) reviseOps(note string) []op {
-	ops := []op{
-		commentOp(note),
-		{args: []string{"update", "--json", "--add-label=" + agentdesk.LabelNeedsApproval,
-			"--set-metadata=" + agentdesk.ApprovalMetaKey + "=" + agentdesk.ApprovalChangesRequested,
-			"--set-metadata=approval_at=" + time.Now().UTC().Format(time.RFC3339),
-			"--set-metadata=approval_by=" + approvalBy,
-			"--set-metadata=approval_note=" + note}},
+func (c *Client) reviseOps(note, waitOn string) []op {
+	now := time.Now().UTC().Format(time.RFC3339)
+	mark := []string{"update", "--json", "--add-label=" + agentdesk.LabelNeedsApproval,
+		"--set-metadata=" + agentdesk.ApprovalMetaKey + "=" + agentdesk.ApprovalChangesRequested,
+		"--set-metadata=approval_at=" + now,
+		"--set-metadata=approval_by=" + approvalBy,
+		"--set-metadata=approval_note=" + note}
+	if waitOn != "" {
+		mark = append(mark,
+			"--set-metadata="+agentdesk.MetaWait+"="+waitOn,
+			"--set-metadata="+agentdesk.MetaWaitAt+"="+now,
+			"--set-metadata="+agentdesk.MetaWaitBy+"="+approvalBy)
 	}
+	ops := []op{commentOp(note), {args: mark}}
 	if c.origin.Tracker == "bd" {
-		ops = []op{{args: []string{"approval", "--json", "--revise", "--note=" + note}, fallback: ops}}
+		native := []string{"approval", "--json", "--revise", "--note=" + note}
+		if waitOn != "" {
+			native = append(native, "--wait-on="+waitOn)
+		}
+		ops = []op{{args: native, fallback: ops}}
 	}
 	return ops
 }

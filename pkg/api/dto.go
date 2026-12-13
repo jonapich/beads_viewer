@@ -578,11 +578,14 @@ type SignoffRequest struct {
 // required unless Changes is set. The note is optional: with a rejection it is the reason (recorded as
 // the close reason), with an approval a remark kept as approval_note.
 // Changes: true sends the bead back to the agent with Note (required); Approve
-// must then be absent.
+// must then be absent. WaitOn (changes only; mock, capture or build) names the
+// artifact the user needs to see first: the bead waits on it, and bd puts it
+// back in the user's queue once the agent links one of that kind (beads-zun.9).
 type ApprovalRequest struct {
 	Approve *bool  `json:"approve"`
 	Changes bool   `json:"changes,omitempty"`
 	Note    string `json:"note,omitempty"`
+	WaitOn  string `json:"wait_on,omitempty"`
 }
 
 // ApproveAllRequest is the body of POST /api/v1/approval/approve: one to

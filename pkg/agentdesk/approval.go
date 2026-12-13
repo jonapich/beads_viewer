@@ -54,6 +54,11 @@ type ApprovalItem struct {
 	// changes_requested only; metadata approval_note and approval_at).
 	ChangesNote string     `json:"changes_note,omitempty"`
 	ChangesAt   *time.Time `json:"changes_at,omitempty"`
+	// Wait: what a bead sent back for changes waits on before it returns to the
+	// user's queue (State changes_requested only; bd approval --revise --wait-on,
+	// beads-zun.9). When bd link add lands that kind it puts the bead back to
+	// pending. A wait the agent set itself with bd update --wait-on shows here too.
+	Wait *Wait `json:"wait,omitempty"`
 }
 
 // ApprovalGroup is the pending approvals of one epic.
@@ -104,6 +109,9 @@ type ApprovalRecord struct {
 	At    *time.Time `json:"at,omitempty"`
 	By    string     `json:"by,omitempty"`
 	Note  string     `json:"note,omitempty"`
+	// Wait is set for a bead sent back for changes that waits on an artifact (see
+	// ApprovalItem.Wait).
+	Wait *Wait `json:"wait,omitempty"`
 }
 
 // ApprovalOf returns the bead's approval record, or nil when it is not in the
@@ -114,12 +122,16 @@ func ApprovalOf(issue model.Issue) *ApprovalRecord {
 		return nil
 	}
 	meta := issue.MetadataMap()
-	return &ApprovalRecord{
+	rec := &ApprovalRecord{
 		State: state,
 		At:    metaTime(meta, "approval_at"),
 		By:    metaString(meta, "approval_by"),
 		Note:  metaString(meta, "approval_note"),
 	}
+	if state == ApprovalChangesRequested {
+		rec.Wait = WaitOf(issue)
+	}
+	return rec
 }
 
 // ApprovalCount is ApprovalCountAt at the current time.
@@ -172,6 +184,7 @@ func BuildApprovalsAt(issues []model.Issue, now time.Time) Approvals {
 		if back {
 			meta := issue.MetadataMap()
 			item.ChangesNote, item.ChangesAt = metaString(meta, "approval_note"), metaTime(meta, "approval_at")
+			item.Wait = WaitOf(*issue)
 		}
 		if item.Deferred = DeferredAt(*issue, now); item.Deferred {
 			item.DeferUntil, item.DeferReason = issue.DeferUntil, DeferReasonOf(*issue)

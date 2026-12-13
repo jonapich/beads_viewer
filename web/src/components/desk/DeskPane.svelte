@@ -143,7 +143,7 @@
     <h2 class="title" tabindex="-1" bind:this={heading}><InlineText src={detail.title} /></h2>
 
     {#if outcome && outcome.kind !== "elsewhere"}
-      <ResolvedNote kind={outcome.kind} followUp={actions.followUps[detail.id]} />
+      <ResolvedNote kind={outcome.kind} followUp={actions.followUps[detail.id]} waitOn={outcome.kind === "changes" ? detail.approval?.wait?.on : undefined} />
       {#if saving}<p class="saving" role="status">Saving…</p>{/if}
     {/if}
 
@@ -208,6 +208,7 @@
         {readOnly}
         state={detail.approval?.state}
         changesNote={detail.approval?.note}
+        wait={detail.approval?.wait}
         onwrite={(write, kind) => onwrite(write, kind)}
       />
     {:else if card === "signoff" && detail.signoff}

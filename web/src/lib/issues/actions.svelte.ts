@@ -1,4 +1,4 @@
-import type { AnswerRequest, ApprovalBulkResponse, CommentRequest, ApprovalRequest, DeferRequest, SignoffRequest, WriteResponse } from "../api/types";
+import type { AnswerRequest, ApprovalBulkResponse, CommentRequest, ApprovalRequest, DeferRequest, SignoffRequest, WaitOnKind, WriteResponse } from "../api/types";
 import type { ToastAction, ToastKind } from "../toasts.svelte";
 
 /** The write calls (lib/api/client.ts); tests pass a fake. */
@@ -39,6 +39,8 @@ export const answerKey = (id: string) => `a:${id}`;
 export const changesKey = (id: string) => `c:${id}`;
 /** The unsent "What should change?" text of an approval sent back to the agent. */
 export const reviseKey = (id: string) => `v:${id}`;
+/** The unsent "Before it comes back, wait for" choice of that form: a wait kind, or "" for nothing. */
+export const reviseWaitKey = (id: string) => `w:${id}`;
 /** The unsent text of the detail view's comment box. */
 export const commentKey = (id: string) => `m:${id}`;
 /** What "Approve mock" posts as the answer. */
@@ -189,14 +191,20 @@ export class IssueActions {
 
   /**
    * Sends a bead that waits for approval back to the agent with a note of what to change (bd approval
-   * --revise). The note is required: blank is not sent. The draft and the form go on success.
+   * --revise). The note is required: blank is not sent. `waitOn` is the artifact the user needs to see
+   * first: the bead then waits on it and returns to the user's queue once the agent links one. The drafts
+   * and the form go on success.
    */
-  async reviseBead(id: string, note: string): Promise<boolean> {
+  async reviseBead(id: string, note: string, waitOn?: WaitOnKind): Promise<boolean> {
     const text = note.trim();
     if (text === "") return false;
-    const ok = await this.run(id, () => this.env.client.postApproval(id, { changes: true, note: text }), () => `Sent ${id} back for changes`);
+    const ok = await this.run(
+      id,
+      () => this.env.client.postApproval(id, { changes: true, note: text, ...(waitOn ? { wait_on: waitOn } : {}) }),
+      () => (waitOn ? `Sent ${id} back for changes; it returns when a ${waitOn} is linked` : `Sent ${id} back for changes`),
+    );
     if (ok) {
-      this.dropDrafts(reviseKey(id));
+      this.dropDrafts(reviseKey(id), reviseWaitKey(id));
       if (this.reviseOpen === id) this.reviseOpen = null;
     }
     return ok;

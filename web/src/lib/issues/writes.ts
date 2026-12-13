@@ -17,6 +17,12 @@ export const CLOSE_CANDIDATE = "close-candidate";
  */
 export const MAX_TEXT = 10000;
 
+/**
+ * What a change request can wait for before the bead returns to the user's queue (bd approval --revise
+ * --wait-on): the three artifacts the user asks the agent for. The CLI takes every link kind.
+ */
+export const WAIT_ON_KINDS = ["mock", "capture", "build"] as const;
+
 /** The text is over the server's byte cap. */
 export function tooLong(text: string): boolean {
   return utf8Length(text) > MAX_TEXT;

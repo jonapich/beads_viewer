@@ -75,6 +75,8 @@ export interface Manifest {
   apReject: string;
   /** A pending bead with no epic: the request-changes target (beads-cij). */
   apRevise: string;
+  /** A pending bead with no epic: the "Request changes, wait for a capture" target (beads-zun.9); it is back in the queue once the test links a capture. */
+  apWait: string;
   apEpic2: string;
   apC: string;
   apD: string;
@@ -113,6 +115,7 @@ export const TITLES: Record<keyof Manifest, string> = {
   apOne: "Approval target",
   apReject: "Approval reject target",
   apRevise: "Approval revise target",
+  apWait: "Approval wait target",
   apEpic2: "Approval epic two",
   apC: "Approval child C",
   apD: "Approval child D",
@@ -360,6 +363,7 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
   const apOne = create(TITLES.apOne, "--type", "feature", "--priority", "4", "--description", AP_DESCRIPTION);
   const apReject = create(TITLES.apReject, "--type", "task", "--priority", "4");
   const apRevise = create(TITLES.apRevise, "--type", "task", "--priority", "4");
+  const apWait = create(TITLES.apWait, "--type", "task", "--priority", "4");
   const apC = create(TITLES.apC, "--type", "task", "--parent", apEpic2);
   const apD = create(TITLES.apD, "--type", "task", "--parent", apEpic2);
   bd(bdExe, dir, "config", "set", "approval.required", "false");
@@ -398,6 +402,7 @@ export function buildFixture(bdExe: string, dir: string): Manifest {
     apOne,
     apReject,
     apRevise,
+    apWait,
     apEpic2,
     apC,
     apD,

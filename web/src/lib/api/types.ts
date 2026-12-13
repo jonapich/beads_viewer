@@ -366,6 +366,12 @@ export interface ApprovalItem {
   changes_note?: string;
   /** With state "changes_requested": when the user asked (RFC 3339). */
   changes_at?: string;
+  /**
+   * With state "changes_requested": the artifact the bead was sent back to wait for (bd approval --revise
+   * --wait-on, or a wait the agent set itself). Linking one of that kind puts a revise wait back in the
+   * user's queue; absent when the bead waits on nothing.
+   */
+  wait?: Wait;
 }
 
 export interface ApprovalGroup {
@@ -393,6 +399,8 @@ export interface ApprovalRecord {
   at?: string;
   by?: string;
   note?: string;
+  /** With state "changes_requested": the artifact it waits on (see ApprovalItem.wait). */
+  wait?: Wait;
 }
 
 /** One open bead awaiting the user (pkg/agentdesk InboxItem). */
@@ -1042,7 +1050,16 @@ export type ApprovalRequest =
       changes: true;
       /** Required: what the agent should change. At most 10000 bytes. */
       note: string;
+      /**
+       * The artifact the user needs to see first: the bead waits on it and returns to the user's queue once
+       * the agent links one of that kind (bd approval --revise --wait-on). Omit it to send the bead back
+       * with no wait.
+       */
+      wait_on?: WaitOnKind;
     };
+
+/** The artifact kinds the "Request changes" form offers to wait for (the CLI takes every link kind). */
+export type WaitOnKind = "mock" | "capture" | "build";
 
 /** Body of POST /api/v1/approval/approve (pkg/api/dto.go ApproveAllRequest): one to 100 ids. */
 export interface ApproveAllRequest {

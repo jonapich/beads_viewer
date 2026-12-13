@@ -67,7 +67,7 @@ const (
 type issueWriter interface {
 	Signoff(ctx context.Context, approve bool, note string) (tracker.Result, error)
 	Approval(ctx context.Context, approve bool, note string) (tracker.Result, error)
-	ReviseApproval(ctx context.Context, note string) (tracker.Result, error)
+	ReviseApproval(ctx context.Context, note, waitOn string) (tracker.Result, error)
 	AnswerQuestion(ctx context.Context, text, removeLabel string) (tracker.Result, error)
 	RequestChanges(ctx context.Context, text string) (tracker.Result, error)
 	AddUserComment(ctx context.Context, text string) (tracker.Result, error)
@@ -142,6 +142,7 @@ type writeRequest struct {
 	labelOn  bool   // close-candidate: PUT adds, DELETE removes
 	until    string // defer: what bd takes for --until; "" defers with no date
 	reason   string // defer: why, optional
+	waitOn   string // approval changes: the link kind the bead waits on before it returns to the user's queue, optional
 }
 
 // handleIssueWrite serves the write endpoints; see the comment at the top of
@@ -261,7 +262,7 @@ func (s *server) handleIssueWrite(w http.ResponseWriter, r *http.Request, id, su
 		res, err = wr.Signoff(wctx, req.approve, req.note)
 	case subApproval:
 		if req.changes {
-			res, err = wr.ReviseApproval(wctx, req.note)
+			res, err = wr.ReviseApproval(wctx, req.note, req.waitOn)
 		} else {
 			res, err = wr.Approval(wctx, req.approve, req.note)
 		}
@@ -393,6 +394,11 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
 	}
 	return true
 }
+
+// approvalWaitKinds are the link kinds the GUI offers a change request to wait
+// on (beads-zun.9). bd accepts every link kind; the endpoint stays with the three
+// the user asks the agent for.
+var approvalWaitKinds = []string{"mock", "capture", "build"}
 
 // maxApproveIDs caps one POST /api/v1/approval/approve.
 const maxApproveIDs = 100
@@ -593,8 +599,17 @@ func (s *server) decodeWriteBody(w http.ResponseWriter, r *http.Request, sub str
 			if req.note == "" {
 				return bad("a change request needs a note")
 			}
+			if wait := strings.TrimSpace(approval.WaitOn); wait != "" {
+				if !slices.Contains(approvalWaitKinds, wait) {
+					return bad("wait_on must be one of " + strings.Join(approvalWaitKinds, ", "))
+				}
+				req.waitOn = wait
+			}
 			req.changes = true
 			break
+		}
+		if approval.WaitOn != "" {
+			return bad("wait_on needs changes")
 		}
 		if approval.Approve == nil {
 			return bad("approve is required")

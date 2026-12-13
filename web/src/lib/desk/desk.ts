@@ -194,6 +194,7 @@ export function approvalGroups(resp: ApprovalResponse): DeskGroup[] {
     rows: g.items.map((it): DeskRow => {
       // Sent back to the agent: the ball is with the agent, so the row waits (unless the user set it aside).
       const back = it.state === "changes_requested" && !it.deferred;
+      const waitAt = it.wait?.at ?? it.changes_at;
       return {
         id: it.id,
         title: it.title,
@@ -204,9 +205,11 @@ export function approvalGroups(resp: ApprovalResponse): DeskGroup[] {
         ...(it.deferred ? { deferred: true } : {}),
         ...(it.deferred && it.defer_until ? { deferUntil: it.defer_until } : {}),
         ...(it.deferred && it.defer_reason ? { deferReason: it.defer_reason } : {}),
+        // The user's words stay the row text. A bead sent back to wait for an artifact (or one the agent put
+        // a wait on) shows that kind in the chip; without a wait it is "changes".
         ...(back && it.changes_note ? { waitingOn: it.changes_note } : {}),
-        ...(back && it.changes_at ? { waitAt: it.changes_at } : {}),
-        ...(back ? { waitKind: "changes" } : {}),
+        ...(back && waitAt ? { waitAt } : {}),
+        ...(back ? { waitKind: it.wait?.on || "changes" } : {}),
         links: it.links?.length ?? 0,
         at: it.created_at,
         issueType: it.issue_type,
@@ -478,7 +481,7 @@ export function waitChip(row: Pick<DeskRow, "answered" | "waitKind" | "waitingOn
   return /\b(mock|capture|build|artifact)/i.exec(row.waitingOn ?? "")?.[1]?.toLowerCase() ?? "waiting";
 }
 
-const withArticle = (word: string): string => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+export const withArticle = (word: string): string => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
 
 /**
  * The info notice of a waiting question's pane: "Waiting on a mock: <note>. Set by <by> <age>. You

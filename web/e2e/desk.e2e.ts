@@ -544,6 +544,57 @@ test.describe("agent desk", () => {
     await expect(pane.getByRole("button", { name: "Reject", exact: true })).toBeEnabled();
   });
 
+  test("Approval: Request changes can wait for a capture, which returns the bead to the ready rows once it is linked", async ({ page, rw, tracker }) => {
+    const { apWait } = tracker.ids;
+    await page.goto(`${rw.base}/desk?tab=approval&id=${apWait}`);
+    const pane = page.locator(".pane");
+    await expect(pane).toHaveAttribute("data-pane", apWait);
+
+    await pane.getByRole("button", { name: /^Request changes/ }).click();
+    const choice = pane.getByRole("group", { name: "Before it comes back, wait for" });
+    await expect(choice.locator("label.pill")).toHaveText(["Nothing", "Mock", "Capture", "Build"]);
+    await expect(choice.getByRole("radio", { name: "Nothing" })).toBeChecked();
+    await pane.getByLabel("What should change?").fill("need a capture to decide");
+    await choice.locator("label.pill", { hasText: "Capture" }).click();
+    await expect(choice.getByRole("radio", { name: "Capture" })).toBeChecked();
+    // Cancel and reopen keeps the choice, like the note.
+    await pane.getByRole("button", { name: "Cancel" }).click();
+    await pane.getByRole("button", { name: /^Request changes/ }).click();
+    await expect(choice.getByRole("radio", { name: "Capture" })).toBeChecked();
+
+    const post = writeResponse(page, "POST", apWait, "/approval");
+    await pane.getByRole("button", { name: "Send back" }).click();
+    const res = await post;
+    expect(res.status()).toBe(200);
+    expect(JSON.parse(res.request().postData() ?? "{}")).toEqual({ changes: true, note: "need a capture to decide", wait_on: "capture" });
+
+    // bd recorded the wait and the intent that returns the bead by itself.
+    const shown = tracker.json<Array<{ metadata?: Record<string, string> }>>("show", apWait, "--json")[0];
+    expect(shown?.metadata).toMatchObject({ approval: "changes_requested", approval_wait: "capture", wait: "capture" });
+
+    // It sits under Waiting with a "capture" chip, out of the badge, and its pane says what it waits on.
+    const list = page.locator("[data-desk-list]");
+    await list.getByRole("button", { name: /^Waiting/ }).click();
+    const waiting = list.locator(`[data-section="waiting"] [data-row="${apWait}"]`);
+    await expect(waiting).toContainText("need a capture to decide");
+    await expect(waiting.locator(".wk")).toHaveText("capture");
+    const before = await badgeTotal(page, rw.base);
+    await waiting.click();
+    await expect(pane.locator("[data-wait]")).toContainText("Waiting on a capture");
+    await expect(pane.locator("[data-changes-note]")).toHaveText("need a capture to decide");
+
+    // The agent links the capture: no reload, the row leaves Waiting for the ready rows and the badge counts it.
+    tracker.bd("link", "add", apWait, "--kind", "capture", "--url", "https://example.invalid/shot.png");
+    tracker.export();
+    await expect(list.locator(`[data-section="waiting"] [data-row="${apWait}"]`)).toHaveCount(0);
+    const back = list.locator(`[data-row="${apWait}"]`);
+    await expect(back).toHaveCount(1);
+    await expect(back).not.toContainText("need a capture to decide");
+    await expect(deskLink(page).locator(".badge")).toHaveText(String(before + 1));
+    await expect(pane.locator("[data-wait]")).toHaveCount(0);
+    await expect(pane.locator("[data-needs=\"Approval\"]")).toContainText("Awaiting your approval");
+  });
+
   test("Approval: Skip moves to the next row without a write", async ({ page, rw, tracker: { ids } }) => {
     const writes: string[] = [];
     page.on("request", (r) => {

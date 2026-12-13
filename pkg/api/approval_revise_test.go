@@ -16,7 +16,10 @@ import (
 )
 
 // ReviseApproval records the call like the other fake writes; idWriter inherits it.
-func (f *fakeWriter) ReviseApproval(_ context.Context, note string) (tracker.Result, error) {
+func (f *fakeWriter) ReviseApproval(_ context.Context, note, waitOn string) (tracker.Result, error) {
+	if waitOn != "" {
+		return f.do(fmt.Sprintf("revise note=%q wait_on=%q", note, waitOn))
+	}
 	return f.do(fmt.Sprintf("revise note=%q", note))
 }
 
