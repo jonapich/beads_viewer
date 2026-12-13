@@ -235,6 +235,23 @@ type RelatedRef struct {
 	Direction string `json:"direction"`
 }
 
+// BundleMember is one bead of a bundle: its row, its own stage (metadata stage)
+// and whether it is the bundle's primary. A primary that is not loaded is a
+// missing reference.
+type BundleMember struct {
+	IssueRef
+	Stage   string `json:"stage,omitempty"`
+	Primary bool   `json:"primary,omitempty"`
+}
+
+// BundleDTO: beads worked as one unit (metadata bundle=<primary id>); their
+// shared hand-offs live on the primary. Absent when the issue has no bundle or
+// is alone in it.
+type BundleDTO struct {
+	PrimaryID string         `json:"primary_id"`
+	Members   []BundleMember `json:"members"` // primary first, then by id; includes this issue
+}
+
 // BlockerCountsDTO counts the distinct blocking dependencies of an issue.
 type BlockerCountsDTO struct {
 	Active   int `json:"active"`
@@ -355,6 +372,9 @@ type IssueDetail struct {
 	// Blocks lists the open issues with a blocking dependency on this one.
 	Blocks  []DepRef     `json:"blocks"`
 	Related []RelatedRef `json:"related"`
+	// Bundle is the bundle this issue is worked in (metadata bundle), when it
+	// shares it with another bead.
+	Bundle *BundleDTO `json:"bundle,omitempty"`
 
 	BlockerCounts    BlockerCountsDTO `json:"blocker_counts"`
 	ActiveDependents int              `json:"active_dependents"`

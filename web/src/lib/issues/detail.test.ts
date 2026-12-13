@@ -5,6 +5,9 @@ import {
   actionTarget,
   blockedByMeta,
   blocksMeta,
+  bundleRowCount,
+  bundleSize,
+  bundleTag,
   commentSummary,
   commitHref,
   defaultCommentOpen,
@@ -386,6 +389,25 @@ describe("relationship group text", () => {
         related: [{ id: "r", type: "related", direction: "out" }],
       }),
     ).toBe(6);
+  });
+
+  it("counts the bundle rows: every member but this issue", () => {
+    const base = { children: [], blocked_by: [], blocks: [], related: [] };
+    const bundle = { primary_id: "a", members: [{ id: "a", primary: true }, { id: "b" }, { id: "c" }] };
+    expect(relationshipCount({ ...base, bundle })).toBe(2);
+    expect(relationshipCount({ ...base, parent: { id: "p" }, bundle })).toBe(3);
+    expect(relationshipCount(base)).toBe(0);
+    expect(bundleRowCount(undefined)).toBe(0);
+    expect(bundleRowCount(bundle)).toBe(2);
+    expect(bundleRowCount({ members: [] })).toBe(0);
+  });
+
+  it("describes a bundle row and its size", () => {
+    expect(bundleTag({ primary: true, stage: "code" })).toBe("primary · code");
+    expect(bundleTag({ primary: true })).toBe("primary");
+    expect(bundleTag({ stage: "verify" })).toBe("verify");
+    expect(bundleTag({})).toBe("");
+    expect(bundleSize({ members: [{ id: "a" }, { id: "b" }, { id: "c" }] })).toBe("3 beads");
   });
 
   it("tags a related row by its type and direction", () => {

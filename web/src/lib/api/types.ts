@@ -574,6 +574,23 @@ export interface RelatedRef extends IssueRef {
   direction: string;
 }
 
+/** One bead of a bundle: its row, its own stage and whether it is the bundle's primary. */
+export interface BundleMember extends IssueRef {
+  /** The bead's own workflow stage (metadata.stage). */
+  stage?: string;
+  primary?: boolean;
+}
+
+/**
+ * Beads worked as one unit (metadata.bundle = the primary's id); their shared hand-offs live on
+ * the primary. Absent when the issue has no bundle or is alone in it.
+ */
+export interface Bundle {
+  primary_id: string;
+  /** The primary first, then by id; includes this issue. A primary that is not loaded is `missing`. */
+  members: BundleMember[];
+}
+
 export interface BlockerCounts {
   active: number;
   resolved: number;
@@ -692,6 +709,8 @@ export interface IssueDetail {
   /** Open issues with a blocking dependency on this one. */
   blocks: DepRef[];
   related: RelatedRef[];
+  /** The bundle this issue is worked in, when it shares one with another bead. */
+  bundle?: Bundle;
 
   blocker_counts: BlockerCounts;
   active_dependents: number;

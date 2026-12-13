@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { IssueDetail } from "../../lib/api/types";
-  import { absTime, isLocalLink, linkHost, localCaptures, stageOf, typedLinks } from "../../lib/issues/detail";
+  import { absTime, bundleSize, isLocalLink, linkHost, localCaptures, stageOf, typedLinks } from "../../lib/issues/detail";
   import { EDIT_TYPES, withCurrent, type IssueEdits } from "../../lib/issues/edits.svelte";
   import { labelClass } from "../../lib/issues/label-color";
   import { CLOSE_CANDIDATE, READ_ONLY_TITLE } from "../../lib/issues/writes";
@@ -175,6 +175,20 @@
   {#if stage}
     <Field label="Stage" name="stage">
       <span class="mono">{stage}</span>
+    </Field>
+  {/if}
+
+  {#if detail.bundle}
+    {@const b = detail.bundle}
+    <Field label="Bundle" name="bundle">
+      {#if detail.id === b.primary_id}
+        <span>primary</span>
+      {:else if b.members.find((m) => m.id === b.primary_id)?.missing}
+        <span class="chip" title="The primary is not in this tracker"><span class="mono">{b.primary_id}</span></span>
+      {:else}
+        <a class="chip" href="/issues/{encodeURIComponent(b.primary_id)}" title="The bundle's primary: shared hand-offs are there"><span class="mono">{b.primary_id}</span></a>
+      {/if}
+      <span class="muted">· {bundleSize(b)}</span>
     </Field>
   {/if}
 

@@ -193,6 +193,7 @@ func buildIssueDetail(v *View, issue *model.Issue) IssueDetail {
 	if d.Related == nil {
 		d.Related = []RelatedRef{}
 	}
+	d.Bundle = bundleOf(snap, issue)
 
 	if score, ok := snap.TriageScores[issue.ID]; ok {
 		t := &DetailTriage{
@@ -231,6 +232,33 @@ func buildIssueDetail(v *View, issue *model.Issue) IssueDetail {
 		d.Comments = append(d.Comments, dto)
 	}
 	return d
+}
+
+// bundleOf is the bundle issue is a member of (metadata bundle=<primary id>), or
+// nil when it names none or the bundle is just this issue. Members are the
+// primary first, then by id. A primary that is not loaded is listed as a missing
+// reference, so a member still points at where the shared hand-offs are.
+func bundleOf(snap *snapshot.Snapshot, issue *model.Issue) *BundleDTO {
+	primary := agentdesk.BundleOf(issue)
+	if primary == "" {
+		return nil
+	}
+	ids := agentdesk.BundleMembers(snap.Issues, primary)
+	if len(ids) == 0 || ids[0] != primary {
+		ids = append([]string{primary}, ids...)
+	}
+	if len(ids) < 2 {
+		return nil
+	}
+	b := &BundleDTO{PrimaryID: primary, Members: make([]BundleMember, 0, len(ids))}
+	for _, id := range ids {
+		m := BundleMember{IssueRef: refOf(snap, id), Primary: id == primary}
+		if other := snap.Issue(id); other != nil {
+			m.Stage = agentdesk.StageOf(other)
+		}
+		b.Members = append(b.Members, m)
+	}
+	return b
 }
 
 func uniqueStrings(in []string) []string {

@@ -192,6 +192,72 @@ func TestIssueDetailSpecialCases(t *testing.T) {
 	}
 }
 
+func TestIssueDetailBundle(t *testing.T) {
+	mk := func(id string, status model.Status, meta string) model.Issue {
+		return model.Issue{
+			ID: id, Title: "title " + id, Status: status, Priority: 2, IssueType: model.TypeTask,
+			CreatedAt: ts(1, 9), UpdatedAt: ts(1, 9), Metadata: []byte(meta),
+		}
+	}
+	closed := mk("pong-c", model.StatusClosed, `{"bundle":"pong-b","stage":"verify"}`)
+	closed.ClosedAt = tsp(2, 9)
+	h := customHandler(t, []model.Issue{
+		mk("pong-z", model.StatusOpen, `{"bundle":"pong-b"}`),
+		mk("pong-b", model.StatusInProgress, `{"bundle":"pong-b","stage":"code"}`),
+		mk("pong-a", model.StatusOpen, `{"bundle":"pong-b"}`),
+		closed,
+		mk("plain", model.StatusOpen, `{"stage":"code"}`),
+		mk("solo", model.StatusOpen, `{"bundle":"solo"}`),
+		mk("orphan", model.StatusOpen, `{"bundle":"gone"}`),
+		mk("odd", model.StatusOpen, `{"bundle":7}`),
+	})
+
+	// From a member: the primary first, then by id; this issue and a closed member are listed.
+	a := getDetail(t, h, "pong-a")
+	if a.Bundle == nil || a.Bundle.PrimaryID != "pong-b" {
+		t.Fatalf("pong-a bundle = %+v", a.Bundle)
+	}
+	var got []string
+	for _, m := range a.Bundle.Members {
+		got = append(got, m.ID+"/"+m.Status+"/"+m.Stage+"/"+map[bool]string{true: "primary", false: "-"}[m.Primary])
+	}
+	want := []string{"pong-b/in_progress/code/primary", "pong-a/open//-", "pong-c/closed/verify/-", "pong-z/open//-"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("members = %v, want %v", got, want)
+	}
+	if m := a.Bundle.Members[0]; m.Title != "title pong-b" || m.Priority == nil || *m.Priority != 2 {
+		t.Errorf("a member carries its row: %+v", m)
+	}
+
+	// The same bundle from the primary and from the closed member.
+	for _, id := range []string{"pong-b", "pong-c"} {
+		d := getDetail(t, h, id)
+		if d.Bundle == nil || d.Bundle.PrimaryID != "pong-b" || len(d.Bundle.Members) != 4 {
+			t.Errorf("%s bundle = %+v", id, d.Bundle)
+		}
+	}
+
+	// No bundle, a bundle of one, and a non-string value render nothing, with no field in the JSON.
+	for _, id := range []string{"plain", "solo", "odd"} {
+		rec := do(h, "GET", "/api/v1/issues/"+id, withSession())
+		if d := getDetail(t, h, id); d.Bundle != nil || strings.Contains(rec.Body.String(), `"bundle":{`) {
+			t.Errorf("%s bundle = %+v", id, d.Bundle)
+		}
+	}
+
+	// A primary that is not loaded is a missing first row, so the member still points at it.
+	o := getDetail(t, h, "orphan")
+	if o.Bundle == nil || o.Bundle.PrimaryID != "gone" || len(o.Bundle.Members) != 2 {
+		t.Fatalf("orphan bundle = %+v", o.Bundle)
+	}
+	if m := o.Bundle.Members[0]; m.ID != "gone" || !m.Missing || !m.Primary || m.Title != "" {
+		t.Errorf("missing primary row = %+v", m)
+	}
+	if m := o.Bundle.Members[1]; m.ID != "orphan" || m.Primary {
+		t.Errorf("own row = %+v", m)
+	}
+}
+
 func TestIssueDetailErrors(t *testing.T) {
 	h := goldenHandler(t)
 	for name, target := range map[string]string{

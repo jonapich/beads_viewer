@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { IssueDetail } from "../../lib/api/types";
-  import { blockedByMeta, blocksMeta, relatedTag, relationshipCount } from "../../lib/issues/detail";
+  import { blockedByMeta, blocksMeta, bundleRowCount, bundleTag, relatedTag, relationshipCount } from "../../lib/issues/detail";
   import { childProgress } from "../../lib/issues/peek";
   import { percent } from "../../lib/issues/present";
   import RefRow from "../issues/RefRow.svelte";
@@ -20,6 +20,14 @@
 </script>
 
 <Section name="relationships" title="Relationships" count={relationshipCount(detail)} bind:open>
+  {#if detail.bundle}
+    {@const b = detail.bundle}
+    <div class="group">
+      <h3>Bundle <span class="cnt">{bundleRowCount(b)}</span>{#if detail.id !== b.primary_id}<span class="meta">shared hand-offs on {b.primary_id}</span>{/if}</h3>
+      {#each b.members.filter((m) => m.id !== detail.id) as m (m.id)}<RefRow ref={m} tag={bundleTag(m)} muted={m.status === "closed"} showPriority />{/each}
+    </div>
+  {/if}
+
   {#if detail.parent}
     <div class="group">
       <h3>Parent <span class="cnt">1</span></h3>

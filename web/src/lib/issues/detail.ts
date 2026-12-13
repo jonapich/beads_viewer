@@ -1,6 +1,6 @@
 // Pure rules of the full-page issue detail view (views/IssueDetail.svelte). Everything
 // the page decides from the API's IssueDetail lives here so it is unit-tested.
-import type { BlockerCounts, IssueComment, IssueDetail, Link, ListItem, MetaResponse, RelatedRef, SignoffItem } from "../api/types";
+import type { BlockerCounts, Bundle, BundleMember, IssueComment, IssueDetail, Link, ListItem, MetaResponse, RelatedRef, SignoffItem } from "../api/types";
 import { safeHref } from "../markdown";
 import { displayStatus, type DisplayStatus } from "./model";
 import { READ_ONLY_TITLE } from "./writes";
@@ -274,11 +274,28 @@ export function relatedTag(r: Pick<RelatedRef, "type" | "direction">): string {
   return r.type.replace(/-/g, " ");
 }
 
-/** How many rows the Relationships section lists (parent, children, blockers, dependents, related). */
+/** How many rows the Bundle group lists: every member but this issue. */
+export function bundleRowCount(b: Pick<Bundle, "members"> | undefined): number {
+  return b ? Math.max(0, b.members.length - 1) : 0;
+}
+
+/** The tag on a Bundle row: "primary · code", "primary", or the member's stage; "" for neither. */
+export function bundleTag(m: Pick<BundleMember, "primary" | "stage">): string {
+  return [m.primary ? "primary" : "", m.stage ?? ""].filter(Boolean).join(" · ");
+}
+
+/** "3 beads", the bundle's size. */
+export function bundleSize(b: Pick<Bundle, "members">): string {
+  return `${b.members.length} beads`;
+}
+
+/** How many rows the Relationships section lists (bundle, parent, children, blockers, dependents, related). */
 export function relationshipCount(
-  d: Pick<IssueDetail, "parent" | "children" | "blocked_by" | "blocks" | "related">,
+  d: Pick<IssueDetail, "parent" | "children" | "blocked_by" | "blocks" | "related" | "bundle">,
 ): number {
-  return (d.parent ? 1 : 0) + d.children.length + d.blocked_by.length + d.blocks.length + d.related.length;
+  return (
+    bundleRowCount(d.bundle) + (d.parent ? 1 : 0) + d.children.length + d.blocked_by.length + d.blocks.length + d.related.length
+  );
 }
 
 /**
