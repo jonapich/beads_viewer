@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { IssueDetail, Link, SignoffItem } from "../api/types";
+import type { IssueDetail, LandingCommit, Link, SignoffItem } from "../api/types";
 import {
   absTime,
   actionTarget,
@@ -10,6 +10,7 @@ import {
   bundleTag,
   commentSummary,
   commitHref,
+  commitLabel,
   defaultCommentOpen,
   sectionOpen,
   historyEvents,
@@ -20,9 +21,13 @@ import {
   isReadOnly,
   isScalar,
   kindCounts,
+  landingOf,
+  landingTitle,
   linkHost,
   localCaptures,
   noteHolds,
+  notOnMain,
+  notOnMainTitle,
   pillStatus,
   readOnlyNotice,
   relatedTag,
@@ -102,6 +107,48 @@ describe("typedLinks / linkHost", () => {
     expect(linkHost("https://claude.ai/code/artifact/abc")).toBe("claude.ai");
     expect(linkHost("http://localhost:7777/x")).toBe("localhost:7777");
     expect(linkHost("not a url")).toBe("not a url");
+  });
+});
+
+describe("commit links against main", () => {
+  const sha = "c930826cb0123456789abcdef0123456789abcdef";
+  const commit = (url: string): Link => ({ kind: "commit", url, source: "typed" });
+  const lane: LandingCommit = { sha, branch: "lane2", repo: "beads", main_ref: "main", state: "not_on_main" };
+
+  it("shows a sha as its first 7 characters and any other commit link as its host", () => {
+    expect(commitLabel(commit(sha))).toBe("c930826");
+    expect(commitLabel(commit(sha.toUpperCase()))).toBe("c930826");
+    expect(commitLabel(commit("abc1234"))).toBe("abc1234");
+    expect(commitLabel(commit("https://github.com/o/r/commit/abc1234"))).toBe("github.com");
+    expect(commitLabel(commit("owner/repo abc1234"))).toBe("owner/repo abc1234");
+  });
+
+  it("matches a link to its landing entry on the full sha", () => {
+    expect(landingOf([lane], commit(sha.toUpperCase()))).toBe(lane);
+    expect(landingOf([lane], commit("abc1234"))).toBeUndefined();
+    expect(landingOf(undefined, commit(sha))).toBeUndefined();
+  });
+
+  it("flags a bead only when a commit is known not to be on main", () => {
+    const unknown: LandingCommit = { sha: "a".repeat(40), state: "unknown", reason: "repository directory not found" };
+    const merged: LandingCommit = { ...lane, state: "on_main" };
+    expect(notOnMain([lane])).toBe(true);
+    expect(notOnMain([merged, lane])).toBe(true);
+    expect(notOnMain([merged, unknown])).toBe(false);
+    expect(notOnMain([])).toBe(false);
+    expect(notOnMain(undefined)).toBe(false);
+  });
+
+  it("words the tooltips", () => {
+    expect(landingTitle(lane)).toBe("c930826 on lane2 (beads) is not reachable from main");
+    expect(landingTitle({ sha, state: "not_on_main", main_ref: "master" })).toBe("c930826 is not reachable from master");
+    expect(landingTitle({ sha, state: "unknown", reason: "no main branch" })).toBe("Not checked: no main branch");
+    expect(landingTitle({ ...lane, state: "on_main" })).toBe("");
+    expect(landingTitle(undefined)).toBe("");
+    const other: LandingCommit = { sha: "d".repeat(40), branch: "lane3", state: "not_on_main" };
+    expect(notOnMainTitle([lane, { ...lane, sha: "e".repeat(40), state: "on_main" }, other])).toBe(
+      "c930826 on lane2 (beads) is not reachable from main; ddddddd on lane3 is not reachable from main",
+    );
   });
 });
 

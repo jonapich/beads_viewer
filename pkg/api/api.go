@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/Dicklesworthstone/beads_viewer/internal/localhttp"
+	"github.com/Dicklesworthstone/beads_viewer/pkg/landing"
 	"github.com/Dicklesworthstone/beads_viewer/pkg/model"
 )
 
@@ -104,6 +105,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	s := &server{
 		cfg:        cfg,
 		cookieName: cookieNamePrefix + strconv.Itoa(cfg.Port),
+		landing:    landing.New(cfg.FileBase),
 		fileSet: newFileSet(cfg.FileBase, cfg.FileRoots, cfg.maxFileBytes, func(msg string) {
 			fmt.Fprintf(os.Stderr, "bv serve: not serving files from %s\n", msg)
 		}),
@@ -129,8 +131,9 @@ func NewHandler(cfg Config) (http.Handler, error) {
 type server struct {
 	cfg        Config
 	cookieName string
-	static     http.Handler // nil in dev mode
-	fileSet    *fileSet     // nil: no files served
+	static     http.Handler     // nil in dev mode
+	fileSet    *fileSet         // nil: no files served
+	landing    *landing.Checker // closed beads' commits against main (see landing.go)
 }
 
 // route is the top-level router. It is hand-rolled instead of an http.ServeMux

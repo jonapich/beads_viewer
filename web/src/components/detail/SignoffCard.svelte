@@ -7,6 +7,7 @@
   import InlineText from "./InlineText.svelte";
   import Markdown from "./Markdown.svelte";
   import NeedsCard from "./NeedsCard.svelte";
+  import NotOnMainChip from "./NotOnMainChip.svelte";
   import SignoffPill from "./SignoffPill.svelte";
 
   interface Props {
@@ -33,7 +34,7 @@
 
 <NeedsCard tone="warning" label="Sign-off" sub={so.closed_at ? `Closed ${absTime(so.closed_at)}` : undefined}>
   {#snippet title()}Awaiting your sign-off{/snippet}
-  {#snippet aside()}<SignoffPill state="pending" />{/snippet}
+  {#snippet aside()}<NotOnMainChip landing={so.landing} /> <SignoffPill state="pending" />{/snippet}
 
   {#if !so.has_signoff_comment}
     <div class="part muted">No sign-off comment on this bead.</div>

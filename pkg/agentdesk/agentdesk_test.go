@@ -184,6 +184,24 @@ func TestLinksTypedThenCommentURLs(t *testing.T) {
 	}
 }
 
+func TestLinksCommitBranchAndRepo(t *testing.T) {
+	sha := "c930826cb0123456789abcdef0123456789abcdef"
+	issue := model.Issue{
+		ID:       "x-1",
+		Metadata: meta(t, `{"link.commit":[{"url":"`+sha+`","branch":"lane2","repo":"beads","at":"2026-12-12T10:00:00Z","by":"orchestrator"},{"url":"abc1234"}]}`),
+	}
+	got := Links(issue)
+	if len(got) != 2 {
+		t.Fatalf("Links: %+v", got)
+	}
+	if got[0].URL != sha || got[0].Branch != "lane2" || got[0].Repo != "beads" || got[0].Kind != KindCommit {
+		t.Fatalf("branch and repo not parsed: %+v", got[0])
+	}
+	if got[1].Branch != "" || got[1].Repo != "" {
+		t.Fatalf("a hand-made commit link has no branch or repo: %+v", got[1])
+	}
+}
+
 func TestParseCommentHandoff(t *testing.T) {
 	p := ParseComment("bd-kind: handoff\n{\"from_stage\":\"code\",\"to_stage\":\"test\",\"summary\":\"wired the beat\",\"next\":\"run full suite\"}")
 	if p.Kind != KindHandoff || p.Data == nil || !p.Collapsible() {

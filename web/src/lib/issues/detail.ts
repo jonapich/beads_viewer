@@ -1,6 +1,6 @@
 // Pure rules of the full-page issue detail view (views/IssueDetail.svelte). Everything
 // the page decides from the API's IssueDetail lives here so it is unit-tested.
-import type { BlockerCounts, Bundle, BundleMember, IssueComment, IssueDetail, Link, ListItem, MetaResponse, RelatedRef, SignoffItem } from "../api/types";
+import type { BlockerCounts, Bundle, BundleMember, IssueComment, IssueDetail, LandingCommit, Link, ListItem, MetaResponse, RelatedRef, SignoffItem } from "../api/types";
 import { safeHref } from "../markdown";
 import { tokensSummary } from "./cost";
 import { displayStatus, type DisplayStatus } from "./model";
@@ -78,6 +78,49 @@ export function localCaptures(d: Pick<IssueDetail, "links">): Link[] {
 export function rowLinks(d: Pick<IssueDetail, "links">): Link[] {
   const caps = new Set<Link>(localCaptures(d));
   return d.links.filter((l) => !caps.has(l));
+}
+
+/** A full or abbreviated git sha: 7 to 64 hex digits (bd close --commit records the full one). */
+const HEX_SHA = /^[0-9a-f]{7,64}$/i;
+
+/**
+ * What a commit link shows after its "commit" kind: the first 7 characters of a sha, else the host
+ * of the URL (a GitHub commit link), as for any other link.
+ */
+export function commitLabel(l: Link): string {
+  return HEX_SHA.test(l.url) ? l.url.slice(0, 7).toLowerCase() : linkHost(l.url);
+}
+
+/** The landing entry of a commit link (matched on the full sha), when the server checked it. */
+export function landingOf(landing: readonly LandingCommit[] | undefined, l: Pick<Link, "url">): LandingCommit | undefined {
+  const sha = l.url.toLowerCase();
+  return landing?.find((c) => c.sha === sha);
+}
+
+/** Whether any recorded commit is known not to be reachable from main. */
+export function notOnMain(landing: readonly LandingCommit[] | undefined): boolean {
+  return landing?.some((c) => c.state === "not_on_main") ?? false;
+}
+
+/** "c930826 on lane2 (beads)": the commit with its branch and repo, leaving out what is not recorded. */
+function commitWhere(c: LandingCommit): string {
+  return `${c.sha.slice(0, 7)}${c.branch ? ` on ${c.branch}` : ""}${c.repo ? ` (${c.repo})` : ""}`;
+}
+
+/** The tooltip of a commit chip: why it is flagged, or why it was not checked; "" for a commit that is on main. */
+export function landingTitle(c: LandingCommit | undefined): string {
+  if (!c) return "";
+  if (c.state === "not_on_main") return `${commitWhere(c)} is not reachable from ${c.main_ref || "main"}`;
+  if (c.state === "unknown") return `Not checked: ${c.reason || "unknown reason"}`;
+  return "";
+}
+
+/** The tooltip of the "not on main" chip: every flagged commit, one clause each. */
+export function notOnMainTitle(landing: readonly LandingCommit[] | undefined): string {
+  return (landing ?? [])
+    .filter((c) => c.state === "not_on_main")
+    .map((c) => landingTitle(c))
+    .join("; ");
 }
 
 /** The host of a link for display; the URL itself when it does not parse. */

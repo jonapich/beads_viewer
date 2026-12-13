@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Dicklesworthstone/beads_viewer/pkg/agentdesk"
 	"github.com/Dicklesworthstone/beads_viewer/pkg/analysis"
@@ -50,10 +52,32 @@ func (s *server) handleIssueDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sum := sha256.Sum256([]byte(id))
-	writeViewTagged(w, r, variantETag(v.ETag, "i"+hex.EncodeToString(sum[:6])), func() any {
-		return buildIssueDetail(v, issue)
+	etag := variantETag(v.ETag, "i"+hex.EncodeToString(sum[:6]))
+	ctx, cancel := context.WithTimeout(r.Context(), landingTimeout)
+	defer cancel()
+	// Whether main contains the closed bead's commit is not in the snapshot: a
+	// lane merge changes no tracker file. The tips of main go into the ETag, or
+	// "not on main" would stay cached after the merge.
+	var links []agentdesk.Link
+	if closedLike(issue.Status) {
+		links = agentdesk.Links(*issue)
+		if tips := s.landing.Tips(ctx, links); tips != "" {
+			etag = variantETag(etag, "g"+tips)
+		}
+	}
+	writeViewTagged(w, r, etag, func() any {
+		d := buildIssueDetail(v, issue)
+		d.Landing = s.landing.Check(ctx, links)
+		if d.Signoff != nil {
+			d.Signoff.Landing = d.Landing
+		}
+		return d
 	})
 }
+
+// landingTimeout bounds the git commands one request runs to compare commits
+// with main.
+const landingTimeout = 15 * time.Second
 
 func refOf(snap *snapshot.Snapshot, id string) IssueRef {
 	other := snap.Issue(id)
@@ -421,8 +445,27 @@ func (s *server) handleSignoff(w http.ResponseWriter, r *http.Request) {
 	if v == nil {
 		return
 	}
-	writeView(w, r, v, func() any {
-		built := agentdesk.BuildSignoffs(v.Snap.Issues)
+	built := agentdesk.BuildSignoffs(v.Snap.Issues)
+	ctx, cancel := context.WithTimeout(r.Context(), landingTimeout)
+	defer cancel()
+	// Each pending bead's commit links, for the "not on main" marker; the tips of
+	// main go into the ETag for the reason handleIssueDetail gives.
+	itemLinks := map[string][]agentdesk.Link{}
+	var allLinks []agentdesk.Link
+	for _, g := range built.Groups {
+		for _, item := range g.Items {
+			if issue := v.Snap.Issue(item.ID); issue != nil {
+				links := agentdesk.Links(*issue)
+				itemLinks[item.ID] = links
+				allLinks = append(allLinks, links...)
+			}
+		}
+	}
+	etag := v.ETag
+	if tips := s.landing.Tips(ctx, allLinks); tips != "" {
+		etag = variantETag(etag, "g"+tips)
+	}
+	writeViewTagged(w, r, etag, func() any {
 		out := SignoffResponse{Total: built.Total, Groups: []SignoffGroupDTO{}}
 		for _, g := range built.Groups {
 			group := SignoffGroupDTO{Epic: g.Epic, EpicTitle: g.EpicTitle, Items: []SignoffDTO{}}
@@ -433,6 +476,7 @@ func (s *server) handleSignoff(w http.ResponseWriter, r *http.Request) {
 					full.Epic = item.Epic // the epic index fills it; ParseSignoff alone does not
 					dto = full
 				}
+				dto.Landing = s.landing.Check(ctx, itemLinks[item.ID])
 				group.Items = append(group.Items, dto)
 			}
 			out.Groups = append(out.Groups, group)

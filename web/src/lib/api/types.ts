@@ -283,6 +283,29 @@ export interface Link {
   by?: string;
   /** "typed" (metadata link.<kind>) | "comment" (a URL found in a comment) */
   source: string;
+  /** A typed commit link from `bd close --commit`: the branch the commit was made on. */
+  branch?: string;
+  /** With a commit link: the git repo, relative to the tracker's project directory ("" or absent: the tracker's own). */
+  repo?: string;
+}
+
+/** "on_main" | "not_on_main" | "unknown" (could not be checked: `reason` says why; never flagged). */
+export type LandingState = "on_main" | "not_on_main" | "unknown";
+
+/**
+ * Where a closed bead's recorded commit stands against the repository's main branch
+ * (pkg/landing Commit). Computed by the server on each request from local git refs, never stored.
+ */
+export interface LandingCommit {
+  /** The full lower-case sha. */
+  sha: string;
+  branch?: string;
+  repo?: string;
+  /** "main", "master", "origin/main", ...: what the sha was compared with. */
+  main_ref?: string;
+  state: LandingState;
+  /** Why the state is "unknown". */
+  reason?: string;
 }
 
 /** One answer an awaiting bead offers (pkg/agentdesk Option). */
@@ -326,6 +349,8 @@ export interface SignoffItem {
   commits?: string[];
   captures?: string[];
   links?: Link[];
+  /** The typed commit links of the bead against main; absent when it has none. */
+  landing?: LandingCommit[];
   /** The comment body when it fits none of the parts. */
   raw?: string;
 }
@@ -761,6 +786,8 @@ export interface IssueDetail {
   approval?: ApprovalRecord;
   decision?: DecisionInfo;
   links: Link[];
+  /** Typed commit links of a closed issue against main; absent when it has none. */
+  landing?: LandingCommit[];
   /** Oldest first, as bd lists them. */
   comments: IssueComment[];
 

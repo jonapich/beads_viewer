@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { IssueDetail } from "../../lib/api/types";
-  import { absTime, bundleSize, isLocalLink, linkHost, localCaptures, stageOf, typedLinks } from "../../lib/issues/detail";
+  import { absTime, bundleSize, commitLabel, isLocalLink, landingOf, landingTitle, linkHost, localCaptures, stageOf, typedLinks } from "../../lib/issues/detail";
   import { EDIT_TYPES, withCurrent, type IssueEdits } from "../../lib/issues/edits.svelte";
   import { labelClass } from "../../lib/issues/label-color";
   import { CLOSE_CANDIDATE, READ_ONLY_TITLE } from "../../lib/issues/writes";
@@ -12,6 +12,7 @@
   import EditError from "./EditError.svelte";
   import Field from "./Field.svelte";
   import { autofocus, refocus } from "./focus";
+  import NotOnMainChip from "./NotOnMainChip.svelte";
   import SignoffPill from "./SignoffPill.svelte";
 
   interface Props {
@@ -201,7 +202,13 @@
           <!-- A local file goes through the file endpoint, never an href (a relative path would 404). -->
           <span class="chip"><span class="muted">{l.kind}</span> <FileRef path={l.url} text={l.url} explicit={true} code={false} /></span>
         {:else if href}
-          <a class="chip" {href} target="_blank" rel="noopener noreferrer"><span class="muted">{l.kind}</span> {linkHost(l.url)}</a>
+          <a class="chip" {href} target="_blank" rel="noopener noreferrer"><span class="muted">{l.kind}</span> {l.kind === "commit" ? commitLabel(l) : linkHost(l.url)}</a>
+        {:else if l.kind === "commit"}
+          <!-- A recorded commit (bd close --commit): the short sha, flagged while main lacks it. -->
+          {@const lc = landingOf(detail.landing, l)}
+          <span class="chip" class:warn={lc?.state === "not_on_main"} title={landingTitle(lc) || l.url}>
+            <span class="muted">commit</span> {commitLabel(l)}{#if lc?.state === "not_on_main"} · not on main{/if}
+          </span>
         {:else}
           <span class="chip"><span class="muted">{l.kind}</span> {linkHost(l.url)}</span>
         {/if}
@@ -223,6 +230,7 @@
   {#if detail.closed_at}
     <Field label="Closed" name="closed">
       <span class="dt" title={absTime(detail.closed_at)}>{noZone(detail.closed_at)}</span>
+      <NotOnMainChip landing={detail.landing} />
     </Field>
   {/if}
   {#if detail.token_cost}

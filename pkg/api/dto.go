@@ -5,6 +5,7 @@ import (
 
 	"github.com/Dicklesworthstone/beads_viewer/pkg/agentdesk"
 	"github.com/Dicklesworthstone/beads_viewer/pkg/analysis"
+	"github.com/Dicklesworthstone/beads_viewer/pkg/landing"
 )
 
 // GUI-specific response types (ADR 0001 section 3). Rules, mirrored by
@@ -397,6 +398,9 @@ type IssueDetail struct {
 	Decision *DecisionInfo    `json:"decision,omitempty"`
 	Links    []agentdesk.Link `json:"links"`
 	Comments []CommentDTO     `json:"comments"`
+	// Landing is where each typed commit link stands against the repository's
+	// main branch (pkg/landing). Only on a closed issue that has commit links.
+	Landing []landing.Commit `json:"landing,omitempty"`
 
 	// ReadOnlyReason says why bv cannot write to this issue's tracker; absent
 	// when it can.
@@ -417,6 +421,10 @@ type SignoffCall struct {
 type SignoffDTO struct {
 	agentdesk.SignoffItem
 	Calls []SignoffCall `json:"calls"`
+	// Landing is the same list as IssueDetail.Landing, so the sign-off card can
+	// say "not on main" beside the sign-off pill. It lives here, not on
+	// agentdesk.SignoffItem, which stays git-free.
+	Landing []landing.Commit `json:"landing,omitempty"`
 }
 
 // SignoffGroupDTO is the pending sign-offs of one epic.

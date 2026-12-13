@@ -34,6 +34,11 @@ type Link struct {
 	At     *time.Time `json:"at,omitempty"`
 	By     string     `json:"by,omitempty"`
 	Source string     `json:"source"`
+	// Branch and Repo are bd close --commit's extra facts on a typed commit link:
+	// the branch the commit was made on, and the git repo it lives in relative to
+	// the tracker's project directory ("" is the tracker's own repo).
+	Branch string `json:"branch,omitempty"`
+	Repo   string `json:"repo,omitempty"`
 }
 
 // Judgeable reports whether the link is something the user can judge a
@@ -68,6 +73,7 @@ func Links(issue model.Issue) []Link {
 			typed = append(typed, Link{
 				Kind: kind, URL: url, Note: metaString(entry, "note"),
 				At: metaTime(entry, "at"), By: metaString(entry, "by"), Source: SourceTyped,
+				Branch: metaString(entry, "branch"), Repo: metaString(entry, "repo"),
 			})
 		}
 		sort.SliceStable(typed, func(i, j int) bool {
