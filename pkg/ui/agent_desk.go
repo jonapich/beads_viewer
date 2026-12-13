@@ -91,6 +91,7 @@ type AgentDeskModel struct {
 
 	pipeline   agentdesk.Pipeline
 	pipeCursor int
+	staleAfter time.Duration // pipeline stall line; <= 0 means agentdesk.DefaultStaleAfter
 
 	metrics     agentdesk.SliceReport
 	metCursor   int
@@ -157,12 +158,15 @@ func (d *AgentDeskModel) SetData(issues []model.Issue, now time.Time) {
 		d.stopAnswering()
 	}
 
-	d.pipeline = agentdesk.BuildPipeline(issues, now, 0)
+	d.pipeline = agentdesk.BuildPipeline(issues, now, d.staleAfter)
 	d.pipeCursor = min(d.pipeCursor, max(0, len(d.pipeline.Rows)-1))
 	d.metrics = agentdesk.BuildSliceReport(issues)
 	d.metCursor = min(d.metCursor, max(0, len(d.metrics.Epics)-1))
 	d.setSignoffs(agentdesk.BuildSignoffs(issues), selected)
 }
+
+// SetStaleAfter sets the pipeline's stall line; <= 0 means the default.
+func (d *AgentDeskModel) SetStaleAfter(staleAfter time.Duration) { d.staleAfter = staleAfter }
 
 // SetSize records the body area.
 func (d *AgentDeskModel) SetSize(width, height int) {
@@ -778,14 +782,14 @@ func (d AgentDeskModel) renderPipeline(width int) string {
 		b.WriteString("\n")
 		return b.String()
 	}
-	stageW, idW, sessW, ageW := 8, 14, 14, 9
+	stageW, idW, sessW, ageW, idleW := 8, 14, 14, 9, 8
 	for _, r := range p.Rows {
 		idW = max(idW, len(r.ID)+2)
 	}
 	idW = min(idW, 22)
 	flagW := 30
-	titleW := max(10, width-stageW-idW-sessW-ageW-flagW-d.theme.Selected.GetHorizontalFrameSize())
-	header := padRight("Stage", stageW) + padRight("ID", idW) + padRight("Title", titleW) + " " + padRight("Session", sessW) + padRight("In stage", ageW) + "Flag"
+	titleW := max(10, width-stageW-idW-sessW-ageW-idleW-flagW-d.theme.Selected.GetHorizontalFrameSize())
+	header := padRight("Stage", stageW) + padRight("ID", idW) + padRight("Title", titleW) + " " + padRight("Claimed by", sessW) + padRight("In stage", ageW) + padRight("Idle", idleW) + "Flag"
 	b.WriteString(d.theme.Header.Render(truncate(header, width)))
 	b.WriteString("\n")
 	rows := max(1, d.listHeight()-1)
@@ -805,6 +809,10 @@ func (d AgentDeskModel) renderPipeline(width int) string {
 		if age == "" {
 			age = "?"
 		}
+		idle := r.Idle
+		if idle == "" {
+			idle = "?"
+		}
 		flag := ""
 		if r.Stale {
 			flag = "⚠ " + r.StaleReason
@@ -812,7 +820,7 @@ func (d AgentDeskModel) renderPipeline(width int) string {
 			flag = "lease " + agentdesk.FormatAge(r.LeaseExpiresAt.Sub(d.generatedAt)) + " left"
 		}
 		line := padRight(stage, stageW) + padRight(truncate(r.ID, idW-1), idW) + padRight(truncate(r.Title, titleW), titleW) + " " +
-			padRight(truncate(who, sessW-1), sessW) + padRight(age, ageW) + truncate(flag, flagW)
+			padRight(truncate(who, sessW-1), sessW) + padRight(age, ageW) + padRight(idle, idleW) + truncate(flag, flagW)
 		switch {
 		case i == d.pipeCursor:
 			line = d.theme.Selected.Render(truncate(line, width-d.theme.Selected.GetHorizontalFrameSize()))

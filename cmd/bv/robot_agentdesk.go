@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/Dicklesworthstone/beads_viewer/pkg/agentdesk"
+	"github.com/Dicklesworthstone/beads_viewer/pkg/loader"
 	"github.com/Dicklesworthstone/beads_viewer/pkg/model"
 )
 
@@ -38,15 +40,27 @@ func handleRobotInbox(ctx RobotContext) error {
 	return nil
 }
 
+// resolveStaleAfter is the pipeline's stall line: the --stale-after value when
+// given, else the lease.ttl of the bd workspace behind sourcePath, else
+// agentdesk.DefaultStaleAfter (bd's own default lease). bd is only asked when
+// the flag is empty; a bd that cannot answer falls back to the default.
+func resolveStaleAfter(ctx context.Context, flagValue, sourcePath string) (time.Duration, error) {
+	var lease time.Duration
+	if strings.TrimSpace(flagValue) == "" {
+		lease, _ = loader.LoadBDLeaseTTL(ctx, sourcePath)
+	}
+	return agentdesk.ResolveStaleAfter(flagValue, lease)
+}
+
 // handleRobotPipeline emits the in-progress beads with stage and staleness.
 func handleRobotPipeline(ctx RobotContext, cfg phaseThreeRobotHandlerConfig) error {
-	staleAfter := agentdesk.DefaultStaleAfter
-	if cfg.StaleAfter != nil && strings.TrimSpace(*cfg.StaleAfter) != "" {
-		d, err := time.ParseDuration(strings.TrimSpace(*cfg.StaleAfter))
-		if err != nil || d <= 0 {
-			return fmt.Errorf("invalid --stale-after %q: want a positive duration such as 2h or 90m", *cfg.StaleAfter)
-		}
-		staleAfter = d
+	flagValue := ""
+	if cfg.StaleAfter != nil {
+		flagValue = *cfg.StaleAfter
+	}
+	staleAfter, err := resolveStaleAfter(context.Background(), flagValue, ctx.SourcePath)
+	if err != nil {
+		return err
 	}
 	pipeline := agentdesk.BuildPipeline(agentdeskIssues(ctx), ctx.ReferenceNow(), staleAfter)
 	if pipeline.Rows == nil {
@@ -257,9 +271,9 @@ func robotPipelineSchema() map[string]interface{} {
 			"stage_since": schemaTime(), "stage_age": schemaStr(), "stage_age_seconds": schemaInt(),
 			"holder": schemaStr(), "session": schemaStr(),
 			"claimed_at": schemaTime(), "lease_expires_at": schemaTime(), "heartbeat_at": schemaTime(),
-			"last_activity": schemaTime(), "stale": schemaBool(), "stale_reason": schemaStr(),
+			"last_activity": schemaTime(), "idle": schemaStr(), "idle_seconds": schemaInt(), "stale": schemaBool(), "stale_reason": schemaStr(),
 		},
-		"required": []string{"id", "title", "stage_age_seconds", "last_activity", "stale"},
+		"required": []string{"id", "title", "stage_age_seconds", "last_activity", "idle_seconds", "stale"},
 	}
 	return map[string]interface{}{
 		"$schema":     "https://json-schema.org/draft/2020-12/schema",

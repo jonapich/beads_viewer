@@ -29,7 +29,8 @@ func TestMain(m *testing.M) {
 	help := len(os.Args) == 3 && os.Args[1] == "update" && os.Args[2] == "--help"
 	export := len(os.Args) == 4 && os.Args[1] == "export" && os.Args[2] == "-o"
 	glossary := len(os.Args) == 4 && os.Args[1] == "glossary" && os.Args[2] == "list" && os.Args[3] == "--json"
-	if mode != "" && (probe || help || export || glossary) {
+	leaseTTL := len(os.Args) == 5 && os.Args[1] == "config" && os.Args[2] == "get" && os.Args[3] == "lease.ttl" && os.Args[4] == "--json"
+	if mode != "" && (probe || help || export || glossary || leaseTTL) {
 		if export {
 			if runtime.GOOS != "windows" {
 				info, err := os.Stat(filepath.Dir(os.Args[3]))
@@ -64,6 +65,23 @@ func TestMain(m *testing.M) {
 				}
 			}
 			_, _ = os.Stdout.Write(data)
+		case "lease-ttl":
+			// Prints BV_LOADER_TEST_PAYLOAD, and records the BEADS_DIR and working
+			// directory it was started with when BV_LOADER_TEST_RECORD is set.
+			data, err := os.ReadFile(os.Getenv("BV_LOADER_TEST_PAYLOAD"))
+			if !leaseTTL || err != nil {
+				os.Exit(85)
+			}
+			if record := os.Getenv("BV_LOADER_TEST_RECORD"); record != "" {
+				wd, _ := os.Getwd()
+				if err := os.WriteFile(record, []byte(os.Getenv("BEADS_DIR")+"\n"+wd+"\n"), 0o600); err != nil {
+					os.Exit(86)
+				}
+			}
+			_, _ = os.Stdout.Write(data)
+		case "lease-ttl-fail":
+			_, _ = io.WriteString(os.Stderr, "no workspace\n")
+			os.Exit(3)
 		case "glossary-old":
 			_, _ = io.WriteString(os.Stderr, "Error: unknown command \"glossary\" for \"bd\"\n")
 			os.Exit(1)

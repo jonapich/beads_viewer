@@ -101,6 +101,7 @@ func deskHandler(t *testing.T, issues []model.Issue, now time.Time) http.Handler
 	return newTestHandler(t, func(c *Config) {
 		c.Store = store
 		c.now = func() time.Time { return now }
+		c.StaleAfter = 2 * time.Hour
 	})
 }
 
@@ -124,6 +125,7 @@ func TestGoldenDesk(t *testing.T) {
 	h := newTestHandler(t, func(c *Config) {
 		c.Store = store
 		c.now = func() time.Time { return goldenNow }
+		c.StaleAfter = 2 * time.Hour
 	})
 	for target, name := range map[string]string{
 		"/api/v1/inbox":         "inbox.json",
@@ -275,6 +277,39 @@ func TestPipelineEndpoint(t *testing.T) {
 	}
 }
 
+// Config.StaleAfter is the stall line: unset it is bd's 60m lease, and a row
+// reports how long it has been idle.
+func TestPipelineStallLine(t *testing.T) {
+	path := testutil.WriteBeadsFile(t, testutil.TempBeadsDir(t), deskIssues())
+	store := goldenStore(t, path)
+	waitPhase2(t, store)
+	pipeline := func(staleAfter time.Duration) agentdesk.Pipeline {
+		h := newTestHandler(t, func(c *Config) {
+			c.Store = store
+			c.now = func() time.Time { return goldenNow }
+			c.StaleAfter = staleAfter
+		})
+		return getJSON[agentdesk.Pipeline](t, h, "/api/v1/pipeline")
+	}
+	// fx-a was last active 90m before goldenNow.
+	def := pipeline(0)
+	if def.StaleAfter != "1h" || def.Stale != 2 {
+		t.Fatalf("default line: stale_after %q, stale %d (rows %+v)", def.StaleAfter, def.Stale, def.Rows)
+	}
+	var fxA agentdesk.PipelineRow
+	for _, r := range def.Rows {
+		if r.ID == "fx-a" {
+			fxA = r
+		}
+	}
+	if !fxA.Stale || fxA.Idle != "1h30m" || fxA.IdleSecs != 5400 {
+		t.Fatalf("fx-a = %+v", fxA)
+	}
+	if long := pipeline(3 * time.Hour); long.StaleAfter != "3h" || long.Stale != 1 {
+		t.Fatalf("3h line: stale_after %q, stale %d", long.StaleAfter, long.Stale)
+	}
+}
+
 // Staleness depends on the clock: the ETag moves with the minute, so a client
 // polling a quiet tracker still sees a claim go stale, and the body is a
 // function of the ETag (the clock is cut to the minute).
@@ -287,6 +322,7 @@ func TestPipelineETagFollowsTheMinute(t *testing.T) {
 	h := newTestHandler(t, func(c *Config) {
 		c.Store = store
 		c.now = func() time.Time { return clock }
+		c.StaleAfter = 2 * time.Hour
 	})
 
 	first := do(h, http.MethodGet, "/api/v1/pipeline", withSession())

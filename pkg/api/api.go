@@ -85,6 +85,11 @@ type Config struct {
 	// now is the clock GET /api/v1/pipeline measures staleness against; nil means
 	// time.Now. Tests pin it.
 	now func() time.Time
+
+	// StaleAfter is how long a claim may be silent before GET /api/v1/pipeline
+	// flags it; 0 means agentdesk.DefaultStaleAfter. `bv serve` resolves it once at
+	// startup (--stale-after is not a serve flag; bd's lease.ttl, else 60m).
+	StaleAfter time.Duration
 }
 
 // NewHandler returns the complete `bv serve` handler: guard, headers, /auth,

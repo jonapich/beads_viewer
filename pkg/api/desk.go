@@ -42,7 +42,7 @@ func (s *server) handlePipeline(w http.ResponseWriter, r *http.Request) {
 	now := s.now().Truncate(time.Minute)
 	etag := variantETag(v.ETag, "m"+strconv.FormatInt(now.Unix()/60, 10))
 	writeViewTagged(w, r, etag, func() any {
-		p := agentdesk.BuildPipeline(v.Snap.Issues, now, agentdesk.DefaultStaleAfter)
+		p := agentdesk.BuildPipeline(v.Snap.Issues, now, s.cfg.StaleAfter)
 		if p.Rows == nil {
 			p.Rows = []agentdesk.PipelineRow{}
 		}

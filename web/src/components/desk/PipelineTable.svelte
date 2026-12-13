@@ -19,8 +19,9 @@
       <th class="stage">Stage</th>
       <th class="id">ID</th>
       <th>Title</th>
-      <th class="holder">Session</th>
+      <th class="holder">Claimed by</th>
       <th class="age">In stage</th>
+      <th class="idle">Idle</th>
       <th class="flag">Flag</th>
     </tr>
   </thead>
@@ -33,8 +34,9 @@
         </td>
         <td class="id" title={r.id}>{r.id}</td>
         <td class="title"><button type="button" class="t-btn" title={r.title} onclick={() => onpeek(r.id)}>{r.title}</button></td>
-        <td class="holder" title={r.session ?? ""}>{r.session || "—"}</td>
+        <td class="holder" title={`${r.holder ?? ""}${r.session ? " · " + r.session : ""}`}>{r.session || r.holder || "—"}</td>
         <td class="age">{r.stage_age ?? "—"}</td>
+        <td class="idle" class:warn-text={r.stale} title={`Last activity ${new Date(r.last_activity).toLocaleString()}`}>{r.idle ?? "—"}</td>
         <td class="flag">
           {#if flag.tone === "stale"}<span class="warn">{flag.text}</span>{:else if flag.tone === "lease"}<span class="lease">{flag.text}</span>{/if}
         </td>
@@ -109,8 +111,18 @@
     font-size: var(--text-xs);
     text-align: right;
   }
-  th.age {
+  .idle {
+    width: 80px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
     text-align: right;
+  }
+  th.age,
+  th.idle {
+    text-align: right;
+  }
+  .idle.warn-text {
+    color: var(--warning);
   }
   .flag {
     width: 260px;

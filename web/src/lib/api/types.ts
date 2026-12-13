@@ -477,8 +477,12 @@ export interface PipelineRow {
   claimed_at?: string;
   lease_expires_at?: string;
   heartbeat_at?: string;
+  /** RFC 3339: newest of the update, heartbeat, stage change, claim and comments. */
   last_activity: string;
-  /** Lease expired, or no live lease and no activity for `stale_after`. */
+  /** Compact time since `last_activity`: "10m", "3h05m". */
+  idle?: string;
+  idle_seconds: number;
+  /** Lease expired, or no activity for `stale_after`. */
   stale: boolean;
   stale_reason?: string;
 }
@@ -492,7 +496,7 @@ export interface PipelineRow {
 export interface PipelineResponse {
   /** RFC 3339 */
   generated_at: string;
-  /** Compact threshold, e.g. "2h". */
+  /** Compact threshold (bd's lease.ttl, else "1h"), e.g. "2h". */
   stale_after: string;
   total: number;
   stale: number;

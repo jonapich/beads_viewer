@@ -226,6 +226,10 @@ func serveGUI(ctx context.Context, opts serveOptions) error {
 		return err
 	}
 	cfg := api.Config{Port: port, Token: token, Version: version.Version, Dev: opts.Dev, Store: store}
+	if opts.BeadsPath != "" {
+		// The pipeline's stall line is the workspace's lease.ttl (else 60m), read once.
+		cfg.StaleAfter, _ = resolveStaleAfter(ctx, "", opts.BeadsPath)
+	}
 	// Local files: the tracker's project directory, which relative paths in bead text resolve
 	// against, plus the directories the user allowed.
 	if store != nil && store.ProjectDir() != "" {

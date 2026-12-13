@@ -2715,6 +2715,15 @@ func NewModel(issues []model.Issue, activeRecipe *recipe.Recipe, beadsPath strin
 	return &m
 }
 
+// SetDeskStaleAfter sets the agent desk pipeline's stall line; <= 0 means the
+// default.
+func (m *Model) SetDeskStaleAfter(staleAfter time.Duration) {
+	if m == nil {
+		return
+	}
+	m.agentDesk.SetStaleAfter(staleAfter)
+}
+
 // SetWorkDir sets or overrides the project root directory (e.g. when running
 // from a subdirectory, with BEADS_DIR outside the repo, or in read-only
 // historical --as-of mode where beadsPath is empty).

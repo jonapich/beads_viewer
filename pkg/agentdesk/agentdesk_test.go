@@ -358,6 +358,66 @@ func TestBuildPipeline(t *testing.T) {
 	}
 }
 
+func TestBuildPipelineIdle(t *testing.T) {
+	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
+	in := func(d time.Duration) *time.Time { v := now.Add(d); return &v }
+	comment := func(ago time.Duration) []*model.Comment {
+		return []*model.Comment{{CreatedAt: now.Add(-ago)}, {CreatedAt: now.Add(-5 * time.Hour)}}
+	}
+	issues := []model.Issue{
+		// A comment 10m ago keeps a 3h-old update fresh.
+		{ID: "talked", Status: model.StatusInProgress, UpdatedAt: now.Add(-3 * time.Hour), Comments: comment(10 * time.Minute)},
+		// A live lease does not vouch for 70m of silence.
+		{ID: "silent", Status: model.StatusInProgress, UpdatedAt: now.Add(-70 * time.Minute), LeaseExpiresAt: in(10 * time.Minute)},
+		{ID: "old-comment", Status: model.StatusInProgress, UpdatedAt: now.Add(-2 * time.Hour), Comments: comment(90 * time.Minute)},
+	}
+	p := BuildPipeline(issues, now, 60*time.Minute)
+	byID := map[string]PipelineRow{}
+	for _, r := range p.Rows {
+		byID[r.ID] = r
+	}
+	if r := byID["talked"]; r.Stale || r.Idle != "10m" || r.IdleSecs != 600 || !r.LastActivity.Equal(now.Add(-10*time.Minute)) {
+		t.Fatalf("talked: %+v", r)
+	}
+	if r := byID["silent"]; !r.Stale || r.StaleReason != "no activity for 1h10m" || r.Idle != "1h10m" || r.IdleSecs != 4200 {
+		t.Fatalf("silent: %+v", r)
+	}
+	if r := byID["old-comment"]; !r.Stale || r.Idle != "1h30m" {
+		t.Fatalf("old-comment: %+v", r)
+	}
+	// A longer line keeps the same rows fresh.
+	if p := BuildPipeline(issues, now, 2*time.Hour); p.Stale != 0 || p.StaleAfter != "2h" {
+		t.Fatalf("2h line: %+v", p)
+	}
+}
+
+func TestResolveStaleAfter(t *testing.T) {
+	for _, tc := range []struct {
+		flag  string
+		lease time.Duration
+		want  time.Duration
+	}{
+		{"", 0, DefaultStaleAfter},
+		{"", 45 * time.Minute, 45 * time.Minute},
+		{"2h", 45 * time.Minute, 2 * time.Hour},
+		{" 90m ", 0, 90 * time.Minute},
+		{"", -time.Minute, DefaultStaleAfter},
+	} {
+		got, err := ResolveStaleAfter(tc.flag, tc.lease)
+		if err != nil || got != tc.want {
+			t.Fatalf("ResolveStaleAfter(%q, %v) = %v, %v; want %v", tc.flag, tc.lease, got, err, tc.want)
+		}
+	}
+	for _, bad := range []string{"soon", "0s", "-1h"} {
+		if _, err := ResolveStaleAfter(bad, time.Hour); err == nil {
+			t.Fatalf("ResolveStaleAfter(%q) accepted", bad)
+		}
+	}
+	if DefaultStaleAfter != time.Hour {
+		t.Fatalf("DefaultStaleAfter = %v, want bd's 60m lease", DefaultStaleAfter)
+	}
+}
+
 func TestBuildSliceReport(t *testing.T) {
 	parent := func(id string) []*model.Dependency {
 		return []*model.Dependency{{DependsOnID: id, Type: model.DepParentChild}}

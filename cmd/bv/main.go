@@ -1705,7 +1705,7 @@ func main() {
 	robotPipeline := flag.Bool("robot-pipeline", false, "Output in-progress beads with stage, session and staleness as JSON")
 	robotSliceMetrics := flag.Bool("robot-slice-metrics", false, "Output per-epic slice metrics as JSON")
 	robotSignoff := flag.Bool("robot-signoff", false, "Output closed beads pending the user's sign-off as JSON")
-	staleAfter := flag.String("stale-after", "", "Staleness threshold for --robot-pipeline as a Go duration (e.g. 2h; default 2h)")
+	staleAfter := flag.String("stale-after", "", "Staleness threshold for --robot-pipeline as a Go duration (e.g. 2h; default: bd's lease.ttl, else 60m)")
 	robotAlerts := flag.Bool("robot-alerts", false, "Output alerts (drift + proactive) as JSON for AI agents")
 	robotMetrics := flag.Bool("robot-metrics", false, "Output performance metrics (timing, cache, memory) as JSON")
 	// JSON Schema for robot outputs (bd-2kxo)
@@ -4967,6 +4967,9 @@ func main() {
 		}
 		if hasTUISearchOverrides {
 			m.SetSearchConfig(tuiSearchCfg)
+		}
+		if deskStaleAfter, _ := resolveStaleAfter(context.Background(), "", beadsPath); deskStaleAfter > 0 {
+			m.SetDeskStaleAfter(deskStaleAfter) // the desk's stall line follows bd's lease.ttl
 		}
 		defer m.Stop() // Clean up file watcher
 
@@ -9142,8 +9145,8 @@ func robotCommandDocs() map[string]robotCommandDoc {
 		},
 		"robot-pipeline": {
 			Flag:        "--robot-pipeline",
-			Description: "In-progress beads with stage, claiming session, stage age and stale flag.",
-			KeyFields:   []string{"stale_after", "total", "stale", "by_stage", "rows", "rows[].stage", "rows[].session", "rows[].stale"},
+			Description: "In-progress beads with stage, claiming session, stage age, idle time (since the last update, heartbeat, stage change or comment) and stale flag. The stall line is --stale-after, else bd's lease.ttl, else 60m.",
+			KeyFields:   []string{"stale_after", "total", "stale", "by_stage", "rows", "rows[].stage", "rows[].session", "rows[].idle_seconds", "rows[].stale"},
 			Params:      []string{"--stale-after 2h"},
 			NeedsIssues: true,
 		},

@@ -1,15 +1,35 @@
 package agentdesk
 
 import (
+	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Dicklesworthstone/beads_viewer/pkg/model"
 )
 
 // DefaultStaleAfter is how long a claim may go without activity (heartbeat,
-// stage change or any update) before the pipeline flags it.
-const DefaultStaleAfter = 2 * time.Hour
+// stage change, comment or any update) before the pipeline flags it. It is bd's
+// default lease.ttl (storeops.DefaultLeaseTTL).
+const DefaultStaleAfter = 60 * time.Minute
+
+// ResolveStaleAfter picks the stall line: the --stale-after value when given (a
+// positive Go duration), else the workspace's lease.ttl (0 when unknown), else
+// DefaultStaleAfter.
+func ResolveStaleAfter(flag string, leaseTTL time.Duration) (time.Duration, error) {
+	if flag = strings.TrimSpace(flag); flag != "" {
+		d, err := time.ParseDuration(flag)
+		if err != nil || d <= 0 {
+			return 0, fmt.Errorf("invalid --stale-after %q: want a positive duration such as 2h or 90m", flag)
+		}
+		return d, nil
+	}
+	if leaseTTL > 0 {
+		return leaseTTL, nil
+	}
+	return DefaultStaleAfter, nil
+}
 
 // PipelineRow is one in-progress bead.
 type PipelineRow struct {
@@ -26,6 +46,8 @@ type PipelineRow struct {
 	LeaseExpiresAt *time.Time `json:"lease_expires_at,omitempty"`
 	HeartbeatAt    *time.Time `json:"heartbeat_at,omitempty"`
 	LastActivity   time.Time  `json:"last_activity"`
+	Idle           string     `json:"idle,omitempty"` // now - last_activity
+	IdleSecs       int64      `json:"idle_seconds"`
 	Stale          bool       `json:"stale"`
 	StaleReason    string     `json:"stale_reason,omitempty"`
 }
@@ -76,15 +98,21 @@ func BuildPipeline(issues []model.Issue, now time.Time, staleAfter time.Duration
 			row.StageAgeSecs = int64(age.Seconds())
 		}
 		row.LastActivity = latest(issue.UpdatedAt, row.StageSince, row.HeartbeatAt, row.ClaimedAt)
+		for i := range issue.Comments {
+			if c := issue.Comments[i]; c != nil && c.CreatedAt.After(row.LastActivity) {
+				row.LastActivity = c.CreatedAt
+			}
+		}
+		idle := max(0, now.Sub(row.LastActivity))
+		row.Idle = FormatAge(idle)
+		row.IdleSecs = int64(idle.Seconds())
 		switch {
 		case row.LeaseExpiresAt != nil && !row.LeaseExpiresAt.After(now):
 			row.Stale = true
 			row.StaleReason = "lease expired " + FormatAge(now.Sub(*row.LeaseExpiresAt)) + " ago"
-		case row.LeaseExpiresAt != nil:
-			// A live lease vouches for the claim.
-		case now.Sub(row.LastActivity) > staleAfter:
+		case idle > staleAfter:
 			row.Stale = true
-			row.StaleReason = "no activity for " + FormatAge(now.Sub(row.LastActivity))
+			row.StaleReason = "no activity for " + FormatAge(idle)
 		}
 		key := row.Stage
 		if key == "" {
