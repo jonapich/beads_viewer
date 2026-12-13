@@ -84,7 +84,7 @@
   <div class="rl2">
     <span class="c-id" title={item.id}>{shortId(item.id, index.prefix)}</span>
     <PriorityPill priority={item.priority} {busy} expanded={popKind === "prio"} disabled={!writes} onpick={(el) => onprio(item.id, el)} />
-    <RowInfo {item} {row} {now} prefix={index.prefix} />
+    <RowInfo {item} {row} {now} prefix={index.prefix} {narrow} />
     {#if attention}
       <button type="button" class="att" data-kind={attention === "Sign off" ? "sign" : "answer"} onclick={() => onpeek(item.id, attention === "Sign off" ? "signoff" : "answer")}>{attention}</button>
     {/if}
@@ -221,6 +221,13 @@
       display: block;
     }
   }
+  /* Where the labels show, the title keeps a floor: the label column shrinks (folding labels into "+N")
+     before the title is squeezed under it. Narrower lists hide the labels and keep the plain title. */
+  @container list (min-width: 780px) {
+    .row:not(.narrow) :global(.c-title) {
+      min-width: 240px;
+    }
+  }
   .deep {
     order: 4;
     flex: none;
@@ -258,6 +265,11 @@
   }
   .row.narrow .c-upd {
     display: none;
+  }
+  /* Only the wide row's info cell is content-sized; line 2 keeps its fixed 156px cell. */
+  .row.narrow :global(.info) {
+    width: 156px;
+    flex: none;
   }
   .row.narrow :global(.menu) {
     height: 20px;

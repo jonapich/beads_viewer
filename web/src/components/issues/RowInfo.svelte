@@ -10,15 +10,18 @@
     now: number;
     /** The list's shared id prefix, dropped from the id a handed-off dispute names. */
     prefix: string;
+    /** The two-line layout keeps its fixed 156px cell, even empty (TreeRow sizes it). */
+    narrow?: boolean;
   }
 
-  let { item, row, now, prefix }: Props = $props();
+  let { item, row, now, prefix, narrow = false }: Props = $props();
 
   const lastEdge = $derived<EdgeKind>(row.edges[row.edges.length - 1] ?? "child");
   const tags = $derived(infoTags(item, now, { prefix, showBlocked: lastEdge === "child" }));
 </script>
 
 <!-- The state of the bead as text-only tags; a plain open bead leaves the cell empty. -->
+{#if tags.length > 0 || narrow}
 <span class="info" data-info>
   {#each tags as t (t.kind)}
     {#if t.kind === "blocked"}
@@ -40,12 +43,15 @@
     {/if}
   {/each}
 </span>
+{/if}
 
 <style>
+  /* As wide as its tags need, up to 156px (longer text truncates inside); a bead with no tag renders no
+     column at all, so the title and the labels take its room. */
   .info {
     order: 7;
-    width: 156px;
-    flex: none;
+    max-width: 156px;
+    flex: 0 1 auto;
     min-width: 0;
     display: flex;
     align-items: center;
