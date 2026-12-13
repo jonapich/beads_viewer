@@ -32,7 +32,9 @@
   .kind[data-kind="coder"] {
     --c: var(--kind-coder);
   }
-  .kind[data-kind="review"] {
+  .kind[data-kind="review"],
+  .kind[data-kind="code-review"],
+  .kind[data-kind="triage"] {
     --c: var(--kind-review);
   }
   .kind[data-kind="verify"] {

@@ -241,6 +241,7 @@ func buildIssueDetail(v *View, issue *model.Issue) IssueDetail {
 	}
 	d.Approval = agentdesk.ApprovalOf(*issue)
 	d.Decision = decisionOf(issue)
+	d.Review = agentdesk.ReviewRegister(*issue)
 
 	for _, c := range issue.Comments {
 		if c == nil {

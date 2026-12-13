@@ -4,6 +4,7 @@ import type { BlockerCounts, Bundle, BundleMember, IssueComment, IssueDetail, La
 import { safeHref } from "../markdown";
 import { tokensSummary } from "./cost";
 import { displayStatus, type DisplayStatus } from "./model";
+import { reviewCommentSummary } from "./review";
 import { READ_ONLY_TITLE } from "./writes";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -230,6 +231,9 @@ function stringOf(v: unknown): string {
 export function commentSummary(c: Pick<IssueComment, "kind" | "data" | "text">): string {
   // A kind tokens comment is telemetry: its first string value would be the agent_id hash.
   if (c.kind === "tokens" && c.data) return tokensSummary(c.data);
+  // A review, code-review or triage record of the review register reads as its counts.
+  const review = reviewCommentSummary(c.kind, c.data);
+  if (review) return review;
   const j = c.data;
   if (j) {
     let s = stringOf(j["what_changed"]) || stringOf(j["summary"]) || stringOf(j["disputed"]);

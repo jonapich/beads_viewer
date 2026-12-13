@@ -1,0 +1,352 @@
+{
+  "acceptance_criteria": "Totals match the ledger.",
+  "active_dependents": 0,
+  "blocked": false,
+  "blocked_by": [],
+  "blocker_counts": {
+    "active": 0,
+    "resolved": 0
+  },
+  "blocks": [],
+  "children": [],
+  "comments": [
+    {
+      "author": "advisor",
+      "collapsible": true,
+      "created_at": "2026-03-05T10:00:00Z",
+      "data": {
+        "findings": [
+          {
+            "file": "pkg/cart/total.go",
+            "fix": "apply it before tax",
+            "id": "R1-1",
+            "line": 42,
+            "severity": "blocking",
+            "summary": "the total ignores the discount"
+          },
+          {
+            "file": "pkg/cart/total.go",
+            "id": "R1-2",
+            "line": "77",
+            "severity": "should-fix",
+            "summary": "rounding drifts on large carts"
+          },
+          {
+            "file": "README.md",
+            "id": "R1-3",
+            "severity": "nit",
+            "summary": "wording"
+          }
+        ],
+        "round": 1,
+        "verdict": "CHANGES"
+      },
+      "id": "r1",
+      "kind": "review",
+      "summary": "review R1 · CHANGES · 3 findings",
+      "text": "{\"round\":1,\"verdict\":\"CHANGES\",\"findings\":[{\"id\":\"R1-1\",\"severity\":\"blocking\",\"file\":\"pkg/cart/total.go\",\"line\":42,\"summary\":\"the total ignores the discount\",\"fix\":\"apply it before tax\"},{\"id\":\"R1-2\",\"severity\":\"should-fix\",\"file\":\"pkg/cart/total.go\",\"line\":\"77\",\"summary\":\"rounding drifts on large carts\"},{\"id\":\"R1-3\",\"severity\":\"nit\",\"file\":\"README.md\",\"summary\":\"wording\"}]}"
+    },
+    {
+      "author": "lead",
+      "collapsible": true,
+      "created_at": "2026-03-05T11:00:00Z",
+      "data": {
+        "decisions": [
+          {
+            "decision": "fix",
+            "id": "R1-1",
+            "reason": "real bug"
+          },
+          {
+            "decision": "fix",
+            "id": "R1-2",
+            "reason": "yes"
+          },
+          {
+            "decision": "drop",
+            "id": "R1-3",
+            "reason": "style only"
+          }
+        ],
+        "round": 1
+      },
+      "id": "r2",
+      "kind": "triage",
+      "summary": "triage R1 · 2 fix · 1 drop",
+      "text": "{\"round\":1,\"decisions\":[{\"id\":\"R1-1\",\"decision\":\"fix\",\"reason\":\"real bug\"},{\"id\":\"R1-2\",\"decision\":\"fix\",\"reason\":\"yes\"},{\"id\":\"R1-3\",\"decision\":\"drop\",\"reason\":\"style only\"}]}"
+    },
+    {
+      "author": "advisor",
+      "collapsible": true,
+      "created_at": "2026-03-05T12:00:00Z",
+      "data": {
+        "confirmed": [
+          "R1-1"
+        ],
+        "findings": [
+          {
+            "file": "pkg/cart/total.go",
+            "id": "R2-1",
+            "line": 90,
+            "severity": "should-fix",
+            "summary": "the fix leaks a lock"
+          }
+        ],
+        "round": 2,
+        "still_open": [
+          {
+            "id": "R1-2",
+            "summary": "the large-cart case still drifts"
+          }
+        ],
+        "verdict": "CHANGES"
+      },
+      "id": "r3",
+      "kind": "review",
+      "summary": "review R2 · CHANGES · 1 finding · 1 confirmed · 1 still open",
+      "text": "{\"round\":2,\"verdict\":\"CHANGES\",\"confirmed\":[\"R1-1\"],\"still_open\":[{\"id\":\"R1-2\",\"summary\":\"the large-cart case still drifts\"}],\"findings\":[{\"id\":\"R2-1\",\"severity\":\"should-fix\",\"file\":\"pkg/cart/total.go\",\"line\":90,\"summary\":\"the fix leaks a lock\"}]}"
+    },
+    {
+      "author": "claude",
+      "collapsible": true,
+      "created_at": "2026-03-05T13:00:00Z",
+      "data": {
+        "findings": [
+          {
+            "id": "C1",
+            "severity": "nit",
+            "summary": "unused import"
+          }
+        ]
+      },
+      "id": "r4",
+      "kind": "code-review",
+      "summary": "code-review · 1 finding",
+      "text": "{\"findings\":[{\"id\":\"C1\",\"severity\":\"nit\",\"summary\":\"unused import\"}]}"
+    },
+    {
+      "author": "advisor",
+      "collapsible": true,
+      "created_at": "2026-03-05T14:00:00Z",
+      "id": "r5",
+      "kind": "review",
+      "summary": "review Prose review from before the register: looks fine.",
+      "text": "Prose review from before the register: looks fine."
+    },
+    {
+      "author": "jon",
+      "collapsible": false,
+      "created_at": "2026-03-05T15:00:00Z",
+      "id": "n1",
+      "text": "an ordinary comment"
+    }
+  ],
+  "created_at": "2026-03-01T09:00:00Z",
+  "created_by": "agent",
+  "description": "",
+  "graph": {
+    "authority": 0,
+    "betweenness": 0,
+    "critical_path_score": 1,
+    "eigenvector": 0.5,
+    "hub": 0,
+    "pagerank": 0.5
+  },
+  "id": "tk-rev",
+  "issue_type": "task",
+  "labels": [],
+  "links": [],
+  "phase2_ready": true,
+  "priority": 2,
+  "read_only_reason": "source is read-only: source has no readable tracker metadata",
+  "ready": true,
+  "related": [],
+  "review": {
+    "counts": {
+      "dropped": 1,
+      "fixed": 1,
+      "open": 3
+    },
+    "findings": [
+      {
+        "author": "advisor",
+        "decided_at": "2026-03-05T11:00:00Z",
+        "decided_by": "lead",
+        "decision": "fix",
+        "file": "pkg/cart/total.go",
+        "fix": "apply it before tax",
+        "history": [
+          {
+            "at": "2026-03-05T10:00:00Z",
+            "author": "advisor",
+            "event": "raised",
+            "kind": "review"
+          },
+          {
+            "at": "2026-03-05T11:00:00Z",
+            "author": "lead",
+            "event": "fix",
+            "kind": "triage",
+            "note": "real bug"
+          },
+          {
+            "at": "2026-03-05T12:00:00Z",
+            "author": "advisor",
+            "event": "confirmed",
+            "kind": "review"
+          }
+        ],
+        "id": "R1-1",
+        "kind": "review",
+        "line": 42,
+        "raised_at": "2026-03-05T10:00:00Z",
+        "reason": "real bug",
+        "round": 1,
+        "severity": "blocking",
+        "status": "fixed",
+        "summary": "the total ignores the discount"
+      },
+      {
+        "author": "advisor",
+        "decided_at": "2026-03-05T11:00:00Z",
+        "decided_by": "lead",
+        "decision": "fix",
+        "file": "pkg/cart/total.go",
+        "history": [
+          {
+            "at": "2026-03-05T10:00:00Z",
+            "author": "advisor",
+            "event": "raised",
+            "kind": "review"
+          },
+          {
+            "at": "2026-03-05T11:00:00Z",
+            "author": "lead",
+            "event": "fix",
+            "kind": "triage",
+            "note": "yes"
+          },
+          {
+            "at": "2026-03-05T12:00:00Z",
+            "author": "advisor",
+            "event": "still_open",
+            "kind": "review",
+            "note": "the large-cart case still drifts"
+          }
+        ],
+        "id": "R1-2",
+        "kind": "review",
+        "line": 77,
+        "raised_at": "2026-03-05T10:00:00Z",
+        "reason": "yes",
+        "round": 1,
+        "severity": "should-fix",
+        "status": "open",
+        "summary": "rounding drifts on large carts"
+      },
+      {
+        "author": "advisor",
+        "decided_at": "2026-03-05T11:00:00Z",
+        "decided_by": "lead",
+        "decision": "drop",
+        "file": "README.md",
+        "history": [
+          {
+            "at": "2026-03-05T10:00:00Z",
+            "author": "advisor",
+            "event": "raised",
+            "kind": "review"
+          },
+          {
+            "at": "2026-03-05T11:00:00Z",
+            "author": "lead",
+            "event": "drop",
+            "kind": "triage",
+            "note": "style only"
+          }
+        ],
+        "id": "R1-3",
+        "kind": "review",
+        "raised_at": "2026-03-05T10:00:00Z",
+        "reason": "style only",
+        "round": 1,
+        "severity": "nit",
+        "status": "dropped",
+        "summary": "wording"
+      },
+      {
+        "author": "claude",
+        "history": [
+          {
+            "at": "2026-03-05T13:00:00Z",
+            "author": "claude",
+            "event": "raised",
+            "kind": "code-review"
+          }
+        ],
+        "id": "C1",
+        "kind": "code-review",
+        "raised_at": "2026-03-05T13:00:00Z",
+        "round": 1,
+        "severity": "nit",
+        "status": "open",
+        "summary": "unused import"
+      },
+      {
+        "author": "advisor",
+        "file": "pkg/cart/total.go",
+        "history": [
+          {
+            "at": "2026-03-05T12:00:00Z",
+            "author": "advisor",
+            "event": "raised",
+            "kind": "review"
+          }
+        ],
+        "id": "R2-1",
+        "kind": "review",
+        "line": 90,
+        "raised_at": "2026-03-05T12:00:00Z",
+        "round": 2,
+        "severity": "should-fix",
+        "status": "open",
+        "summary": "the fix leaks a lock"
+      }
+    ],
+    "open_blocking": 2,
+    "orphans": 0,
+    "rounds": [
+      {
+        "dropped": 1,
+        "fixed": 1,
+        "open": 2,
+        "round": 1
+      },
+      {
+        "dropped": 0,
+        "fixed": 0,
+        "open": 1,
+        "round": 2
+      }
+    ],
+    "unstructured_reviews": 1
+  },
+  "status": "in_progress",
+  "title": "Cart totals",
+  "triage": {
+    "is_blocker": false,
+    "quick_win": false,
+    "reasons": {
+      "action_hint": "Continue work on this issue",
+      "all": [
+        "📊 High centrality in dependency graph (PageRank: 100%)",
+        "📅 Last updated 9 days ago",
+        "🚧 In progress - already being worked"
+      ],
+      "primary": "📊 High centrality in dependency graph (PageRank: 100%)"
+    },
+    "score": 0.24981062647379768,
+    "unblocks_ids": []
+  },
+  "updated_at": "2026-03-01T09:00:00Z"
+}

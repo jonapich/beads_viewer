@@ -394,10 +394,15 @@ type IssueDetail struct {
 	// Signoff is present when the issue is in the sign-off flow (any state).
 	Signoff *SignoffDTO `json:"signoff,omitempty"`
 	// Approval is present when the issue is in the approval flow (any state).
-	Approval *ApprovalDTO     `json:"approval,omitempty"`
-	Decision *DecisionInfo    `json:"decision,omitempty"`
-	Links    []agentdesk.Link `json:"links"`
-	Comments []CommentDTO     `json:"comments"`
+	Approval *ApprovalDTO  `json:"approval,omitempty"`
+	Decision *DecisionInfo `json:"decision,omitempty"`
+	// Review is the review register: findings with stable ids, severities and
+	// the lead's triage decisions, folded from the kind review, code-review and
+	// triage comments (the shape of `bd comments <id> --findings --json` without
+	// issue_id). Absent when no comment is a register record.
+	Review   *agentdesk.Register `json:"review,omitempty"`
+	Links    []agentdesk.Link    `json:"links"`
+	Comments []CommentDTO        `json:"comments"`
 	// Landing is where each typed commit link stands against the repository's
 	// main branch (pkg/landing). Only on a closed issue that has commit links.
 	Landing []landing.Commit `json:"landing,omitempty"`

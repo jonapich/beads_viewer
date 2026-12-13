@@ -12,6 +12,7 @@
   import Markdown from "../components/detail/Markdown.svelte";
   import Relationships from "../components/detail/Relationships.svelte";
   import ResolvedNote from "../components/detail/ResolvedNote.svelte";
+  import ReviewRegister from "../components/detail/ReviewRegister.svelte";
   import Section from "../components/detail/Section.svelte";
   import SignoffCard from "../components/detail/SignoffCard.svelte";
   import RowActionsPopover from "../components/issues/RowActionsPopover.svelte";
@@ -256,6 +257,10 @@
           <Section name="acceptance" title="Acceptance" bind:open={() => isOpen("acceptance"), (v) => setOpen("acceptance", v)}>
             <Markdown src={detail.acceptance_criteria} />
           </Section>
+        {/if}
+
+        {#if detail.review}
+          <ReviewRegister issueId={detail.id} review={detail.review} bind:open={() => isOpen("review"), (v) => setOpen("review", v)} />
         {/if}
 
         {#if relationshipCount(detail) > 0}

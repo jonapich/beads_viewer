@@ -67,6 +67,9 @@ func (p ParsedComment) Summary() string {
 		first, _, _ := strings.Cut(strings.TrimSpace(p.Body), "\n")
 		return strings.TrimSpace(kind + " " + first)
 	}
+	if s, ok := p.registerSummary(); ok {
+		return s
+	}
 	var parts []string
 	from, to := scalar(p.Data["from_stage"]), scalar(p.Data["to_stage"])
 	switch {

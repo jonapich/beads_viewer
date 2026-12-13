@@ -649,6 +649,65 @@ export interface TokenCost {
   total: TokenTotals;
 }
 
+/** One line of a finding's history; `event` is raised, fix, drop, fixed, confirmed or still_open. */
+export interface FindingEvent {
+  at: string;
+  author: string;
+  /** The comment kind: review, code-review or triage. */
+  kind: string;
+  event: string;
+  note?: string;
+}
+
+/** One row of the review register (pkg/agentdesk/review.go). */
+export interface Finding {
+  id: string;
+  round: number;
+  /** "blocking", "should-fix" or "nit"; "" on an orphan (a decision for an id no review raised). */
+  severity: string;
+  file?: string;
+  line?: number;
+  summary: string;
+  fix?: string;
+  kind: string;
+  author: string;
+  raised_at: string;
+  /** "open", "fixed" or "dropped". */
+  status: string;
+  /** The lead's triage decision: fix, drop or fixed. */
+  decision?: string;
+  reason?: string;
+  decided_by?: string;
+  decided_at?: string;
+  history: FindingEvent[];
+}
+
+export interface FindingCounts {
+  open: number;
+  fixed: number;
+  dropped: number;
+}
+
+export interface FindingRound extends FindingCounts {
+  round: number;
+}
+
+/**
+ * The review register: findings with stable ids, severities and the lead's decisions, folded from
+ * the kind review, code-review and triage comments; `bd comments --findings --json` without issue_id.
+ */
+export interface ReviewRegister {
+  counts: FindingCounts;
+  /** Open findings that are blocking or should-fix: the commit gate. */
+  open_blocking: number;
+  /** Review comments that are not a register record. */
+  unstructured_reviews: number;
+  orphans: number;
+  /** Ascending by round. */
+  rounds: FindingRound[];
+  findings: Finding[];
+}
+
 export interface BlockerCounts {
   active: number;
   resolved: number;
@@ -785,6 +844,8 @@ export interface IssueDetail {
   /** Present when the issue is in the approval flow, in any state. */
   approval?: ApprovalRecord;
   decision?: DecisionInfo;
+  /** The review register; absent when no comment is a register record. */
+  review?: ReviewRegister;
   links: Link[];
   /** Typed commit links of a closed issue against main; absent when it has none. */
   landing?: LandingCommit[];
