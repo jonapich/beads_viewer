@@ -1,0 +1,141 @@
+{
+  "active_dependents": 0,
+  "blocked": false,
+  "blocked_by": [],
+  "blocker_counts": {
+    "active": 0,
+    "resolved": 0
+  },
+  "blocks": [],
+  "children": [
+    {
+      "id": "tk-a",
+      "issue_type": "task",
+      "priority": 2,
+      "status": "in_progress",
+      "title": "Cart model"
+    },
+    {
+      "id": "tk-wisp",
+      "issue_type": "task",
+      "priority": 2,
+      "status": "open",
+      "title": "A wisp"
+    }
+  ],
+  "comments": [
+    {
+      "author": "hook",
+      "collapsible": true,
+      "created_at": "2026-03-05T09:00:00Z",
+      "data": {
+        "agent_id": "adv-1",
+        "agent_type": "advisor",
+        "minutes": 4.5,
+        "tokens": 50000,
+        "tool_uses": 10
+      },
+      "id": "t1",
+      "kind": "tokens",
+      "summary": "tokens {agent_id, agent_type, minutes, tokens, tool_uses}",
+      "text": "{\"agent_type\":\"advisor\",\"agent_id\":\"adv-1\",\"tokens\":50000,\"tool_uses\":10,\"minutes\":4.5}"
+    }
+  ],
+  "created_at": "2026-03-01T09:00:00Z",
+  "created_by": "agent",
+  "description": "",
+  "graph": {
+    "authority": 0,
+    "betweenness": 0,
+    "critical_path_score": 1,
+    "eigenvector": 0.2,
+    "hub": 0,
+    "pagerank": 0.19999999999999998
+  },
+  "id": "tk-epic",
+  "issue_type": "epic",
+  "labels": [],
+  "links": [],
+  "phase2_ready": true,
+  "priority": 2,
+  "read_only_reason": "source is read-only: source has no readable tracker metadata",
+  "ready": true,
+  "related": [],
+  "status": "open",
+  "title": "Agent cost epic",
+  "token_cost": {
+    "descendants": {
+      "agents": 3,
+      "by_role": {
+        "coder": {
+          "agents": 3,
+          "minutes": 24.5,
+          "tokens": 280000,
+          "tool_uses": 50,
+          "unknown_agents": 1
+        }
+      },
+      "issues": 2,
+      "minutes": 24.5,
+      "tokens": 280000,
+      "tool_uses": 50,
+      "unknown_agents": 1
+    },
+    "self": {
+      "agents": 1,
+      "by_role": {
+        "advisor": {
+          "agents": 1,
+          "minutes": 4.5,
+          "tokens": 50000,
+          "tool_uses": 10,
+          "unknown_agents": 0
+        }
+      },
+      "minutes": 4.5,
+      "tokens": 50000,
+      "tool_uses": 10,
+      "unknown_agents": 0
+    },
+    "total": {
+      "agents": 4,
+      "by_role": {
+        "advisor": {
+          "agents": 1,
+          "minutes": 4.5,
+          "tokens": 50000,
+          "tool_uses": 10,
+          "unknown_agents": 0
+        },
+        "coder": {
+          "agents": 3,
+          "minutes": 24.5,
+          "tokens": 280000,
+          "tool_uses": 50,
+          "unknown_agents": 1
+        }
+      },
+      "minutes": 29,
+      "tokens": 330000,
+      "tool_uses": 60,
+      "unknown_agents": 1
+    }
+  },
+  "triage": {
+    "is_blocker": false,
+    "quick_win": false,
+    "reasons": {
+      "action_hint": "Coordinate open child tasks",
+      "all": [
+        "📊 High centrality in dependency graph (PageRank: 100%)",
+        "📅 Last updated 9 days ago",
+        "⚡ Low effort, high impact - good starting point",
+        "✅ Currently unclaimed - available for work"
+      ],
+      "primary": "📊 High centrality in dependency graph (PageRank: 100%)"
+    },
+    "score": 0.2904999877240537,
+    "unblocks_ids": []
+  },
+  "updated_at": "2026-03-01T09:00:00Z"
+}

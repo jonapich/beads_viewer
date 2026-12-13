@@ -591,6 +591,31 @@ export interface Bundle {
   members: BundleMember[];
 }
 
+/** The figures of the agents of one role (agent_type). `agents` includes those without a token figure. */
+export interface TokenRoleTotals {
+  tokens: number;
+  agents: number;
+  unknown_agents: number;
+  tool_uses: number;
+  minutes: number;
+}
+
+export interface TokenTotals extends TokenRoleTotals {
+  by_role: Record<string, TokenRoleTotals>;
+}
+
+export interface TokenDescendantTotals extends TokenTotals {
+  /** The descendant issues that were read, with or without records. */
+  issues: number;
+}
+
+/** Agent token cost (kind tokens comments, newest record per agent_id); `bd comments --tokens --json` without issue_id. */
+export interface TokenCost {
+  self: TokenTotals;
+  descendants: TokenDescendantTotals;
+  total: TokenTotals;
+}
+
 export interface BlockerCounts {
   active: number;
   resolved: number;
@@ -711,6 +736,8 @@ export interface IssueDetail {
   related: RelatedRef[];
   /** The bundle this issue is worked in, when it shares one with another bead. */
   bundle?: Bundle;
+  /** Agent token cost of this issue and its descendants; absent when no record was found. */
+  token_cost?: TokenCost;
 
   blocker_counts: BlockerCounts;
   active_dependents: number;

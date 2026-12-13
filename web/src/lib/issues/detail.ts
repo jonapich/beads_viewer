@@ -2,6 +2,7 @@
 // the page decides from the API's IssueDetail lives here so it is unit-tested.
 import type { BlockerCounts, Bundle, BundleMember, IssueComment, IssueDetail, Link, ListItem, MetaResponse, RelatedRef, SignoffItem } from "../api/types";
 import { safeHref } from "../markdown";
+import { tokensSummary } from "./cost";
 import { displayStatus, type DisplayStatus } from "./model";
 import { READ_ONLY_TITLE } from "./writes";
 
@@ -183,7 +184,9 @@ function stringOf(v: unknown): string {
  * else its first string value, cut at the first sentence; a text body gives its first
  * non-blank line.
  */
-export function commentSummary(c: Pick<IssueComment, "data" | "text">): string {
+export function commentSummary(c: Pick<IssueComment, "kind" | "data" | "text">): string {
+  // A kind tokens comment is telemetry: its first string value would be the agent_id hash.
+  if (c.kind === "tokens" && c.data) return tokensSummary(c.data);
   const j = c.data;
   if (j) {
     let s = stringOf(j["what_changed"]) || stringOf(j["summary"]) || stringOf(j["disputed"]);

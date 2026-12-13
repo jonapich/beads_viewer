@@ -375,6 +375,11 @@ type IssueDetail struct {
 	// Bundle is the bundle this issue is worked in (metadata bundle), when it
 	// shares it with another bead.
 	Bundle *BundleDTO `json:"bundle,omitempty"`
+	// TokenCost is the agent token cost recorded on this issue and its
+	// descendants (kind tokens comments, newest record per agent_id), the same
+	// shape as `bd comments <id> --tokens --json` without issue_id. Absent when
+	// no record was found.
+	TokenCost *agentdesk.TokenReport `json:"token_cost,omitempty"`
 
 	BlockerCounts    BlockerCountsDTO `json:"blocker_counts"`
 	ActiveDependents int              `json:"active_dependents"`

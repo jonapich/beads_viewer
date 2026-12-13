@@ -194,6 +194,7 @@ func buildIssueDetail(v *View, issue *model.Issue) IssueDetail {
 		d.Related = []RelatedRef{}
 	}
 	d.Bundle = bundleOf(snap, issue)
+	d.TokenCost = tokenCostOf(snap, issue)
 
 	if score, ok := snap.TriageScores[issue.ID]; ok {
 		t := &DetailTriage{
@@ -259,6 +260,17 @@ func bundleOf(snap *snapshot.Snapshot, issue *model.Issue) *BundleDTO {
 		b.Members = append(b.Members, m)
 	}
 	return b
+}
+
+// tokenCostOf is the agent token cost of issue and its descendants, or nil when
+// no agent recorded any (so the detail has no token_cost key).
+func tokenCostOf(snap *snapshot.Snapshot, issue *model.Issue) *agentdesk.TokenReport {
+	issues := append([]*model.Issue{issue}, agentdesk.TokenDescendants(snap.Issues, issue.ID)...)
+	r := agentdesk.RollupTokens(issues)
+	if r.Total.Agents == 0 {
+		return nil
+	}
+	return &r
 }
 
 func uniqueStrings(in []string) []string {

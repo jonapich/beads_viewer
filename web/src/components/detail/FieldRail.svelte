@@ -7,6 +7,7 @@
   import { safeHref } from "../../lib/markdown";
   import FileRef from "../files/FileRef.svelte";
   import TypeIcon from "../issues/TypeIcon.svelte";
+  import CostField from "./CostField.svelte";
   import EditButtons from "./EditButtons.svelte";
   import EditError from "./EditError.svelte";
   import Field from "./Field.svelte";
@@ -223,6 +224,9 @@
     <Field label="Closed" name="closed">
       <span class="dt" title={absTime(detail.closed_at)}>{noZone(detail.closed_at)}</span>
     </Field>
+  {/if}
+  {#if detail.token_cost}
+    <CostField cost={detail.token_cost} />
   {/if}
 </aside>
 
