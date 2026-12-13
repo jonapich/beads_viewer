@@ -184,8 +184,9 @@ func revFieldString(obj map[string]json.RawMessage, key string) string {
 	return s
 }
 
-// revLine reads a line number: a whole number >= 1, or a string of digits.
-// 0 when it is neither.
+// revLine reads a line number: a whole number from 1 to 2^31-1, as a JSON
+// number or as a string of digits (the same bound on both paths, like bd's
+// jsonLine). 0 when it is neither.
 func revLine(raw json.RawMessage) int {
 	if n, ok := wholeJSONNumber(raw); ok {
 		if n >= 1 && n < 1<<31 {
@@ -194,8 +195,8 @@ func revLine(raw json.RawMessage) int {
 		return 0
 	}
 	if s, ok := revString(raw); ok && lineDigitsRe.MatchString(s) {
-		if n, err := strconv.Atoi(s); err == nil && n >= 1 {
-			return n
+		if n, err := strconv.ParseInt(s, 10, 64); err == nil && n >= 1 && n < 1<<31 {
+			return int(n)
 		}
 	}
 	return 0

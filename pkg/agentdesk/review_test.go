@@ -91,6 +91,34 @@ func TestReviewRegisterRaiseAndIgnoreOtherKinds(t *testing.T) {
 	}
 }
 
+// A line is a whole number from 1 to 2^31-1, as a JSON number or a digit string
+// (beads-zun.20); anything else is no line. Mirrors bd's
+// TestFoldFindingsDropsAnInvalidLine.
+func TestReviewRegisterLineBound(t *testing.T) {
+	cases := []struct {
+		line string
+		want int
+	}{
+		{`2147483647`, 2147483647},
+		{`"2147483647"`, 2147483647},
+		{`2147483648`, 0},
+		{`"2147483648"`, 0},
+		{`"99999999999999999999"`, 0},
+		{`"0"`, 0},
+		{`"007"`, 7},
+		{`"-3"`, 0},
+		{`"1.5"`, 0},
+		{`1.5`, 0},
+		{`0`, 0},
+	}
+	for _, c := range cases {
+		rep := mustRegister(t, reviewComment(1, "review", "a", `{"findings":[{"id":"R1-1","severity":"nit","summary":"s","line":`+c.line+`}]}`))
+		if got := rep.Findings[0].Line; got != c.want {
+			t.Errorf("line %s = %d, want %d", c.line, got, c.want)
+		}
+	}
+}
+
 func TestReviewRegisterTriage(t *testing.T) {
 	rep := mustRegister(t,
 		reviewComment(1, "review", "advisor", `{"round":1,"findings":[`+
